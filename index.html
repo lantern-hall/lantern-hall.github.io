@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lantern Hall</title>
+<meta name="description" content="Lantern Hall: a hall of pocket games for your phone.">
+<meta name="theme-color" content="#02030a">
+<meta name="color-scheme" content="dark">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lantern Hall">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lantern Hall">
+<meta property="og:description" content="A hall of pocket games.">
+<meta property="og:url" content="https://lantern-hall.github.io/">
+<meta property="og:image" content="https://lantern-hall.github.io/img/hero.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://lantern-hall.github.io/">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{
+    --bg:#02030a; --ink:#e9eef5; --dim:#8a96a8; --line:rgba(150,200,230,.16);
+    --cyan:#5fe3ff; --gold:#ffd27a; --glow:linear-gradient(90deg,#5fe3ff,#ffd27a);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:var(--bg);-webkit-text-size-adjust:100%}
+  body{
+    margin:0;color:var(--ink);background:var(--bg);
+    font-family:"Avenir Next","Helvetica Neue",system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:300;
+    min-height:100svh;overflow-x:hidden;position:relative;
+    padding:env(safe-area-inset-top) 0 calc(28px + env(safe-area-inset-bottom));
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+    background:
+      radial-gradient(ellipse 70% 38% at 50% 0%,rgba(95,227,255,.13),transparent 70%),
+      radial-gradient(ellipse 60% 30% at 100% 62%,rgba(255,210,122,.07),transparent 70%),
+      radial-gradient(ellipse 60% 30% at 0% 85%,rgba(95,227,255,.06),transparent 70%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.55;
+    background-image:
+      radial-gradient(1px 1px at 12% 18%,#fff8 50%,transparent 51%),
+      radial-gradient(1px 1px at 78% 9%,#fff7 50%,transparent 51%),
+      radial-gradient(1.2px 1.2px at 42% 33%,#bfefff99 50%,transparent 51%),
+      radial-gradient(1px 1px at 90% 44%,#fff6 50%,transparent 51%),
+      radial-gradient(1px 1px at 22% 61%,#ffe9b88a 50%,transparent 51%),
+      radial-gradient(1.2px 1.2px at 64% 77%,#fff7 50%,transparent 51%),
+      radial-gradient(1px 1px at 8% 90%,#fff6 50%,transparent 51%),
+      radial-gradient(1px 1px at 55% 95%,#bfefff80 50%,transparent 51%);
+  }
+  .wrap{max-width:520px;margin:0 auto;padding-inline:calc(20px + env(safe-area-inset-left)) calc(20px + env(safe-area-inset-right))}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  header{text-align:center;padding-top:6px}
+  .hero{display:block;width:auto;max-width:100%;max-height:26svh;height:auto;margin:0 auto;mix-blend-mode:screen;
+    }
+  .tag{margin:4px 0 0;font-size:11px;letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;color:var(--dim);font-weight:400}
+  .rule{height:1px;margin:22px auto 0;width:min(70%,240px);background:linear-gradient(90deg,transparent,rgba(255,210,122,.7),transparent)}
+  .lead{margin:14px auto 22px;max-width:26em;text-align:center;font-size:13px;line-height:1.7;letter-spacing:.04em;color:var(--dim)}
+  .list{display:flex;flex-direction:column;gap:22px;padding:0;margin:0;list-style:none}
+  .card{
+    position:relative;display:block;color:inherit;text-decoration:none;overflow:hidden;
+    border-radius:22px;border:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(14,22,36,.72),rgba(5,8,16,.92));
+    box-shadow:0 18px 40px -22px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02) inset;
+    transition:transform .18s ease,border-color .18s ease,opacity .18s ease;
+  }
+  .card:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+  .card.going{transform:scale(.97);opacity:.85}
+  .card:active{transform:scale(.985);border-color:rgba(255,210,122,.5)}
+  .art{position:relative;aspect-ratio:1/1;max-height:62vh;overflow:hidden;background:#05070e}
+  .art img{display:block;width:100%;height:100%;object-fit:cover}
+  .art::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(2,3,10,.25) 0%,transparent 28%,rgba(5,8,16,.55) 72%,rgba(5,8,16,1) 100%)}
+  .chip{position:absolute;z-index:2;left:14px;top:14px;padding:5px 11px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;font-weight:500;
+    color:var(--c,var(--cyan));border:1px solid color-mix(in srgb,var(--c,#5fe3ff) 55%,transparent);border-radius:999px;background:rgba(2,3,10,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .recent{position:absolute;z-index:2;right:14px;top:14px;padding:5px 11px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);border:1px solid rgba(255,210,122,.5);border-radius:999px;background:rgba(2,3,10,.55)}
+  .body{position:relative;z-index:2;margin-top:-64px;padding:0 20px 20px}
+  .name{margin:0;font-size:27px;font-weight:200;letter-spacing:.2em;text-transform:uppercase;line-height:1.15;color:#fff;text-shadow:0 0 22px color-mix(in srgb,var(--c,#5fe3ff) 55%,transparent)}
+  .sub{margin:6px 0 0;font-size:11px;letter-spacing:.3em;text-transform:uppercase;font-weight:400;color:var(--c,var(--cyan))}
+  .blurb{margin:12px 0 16px;font-size:14px;line-height:1.55;color:#aeb8c7;font-weight:300}
+  .play{display:flex;align-items:center;justify-content:center;gap:10px;height:50px;border-radius:999px;
+    font-size:13px;letter-spacing:.4em;text-indent:.4em;font-weight:500;text-transform:uppercase;color:#fff;
+    background:linear-gradient(rgba(4,8,16,.9),rgba(4,8,16,.9)) padding-box,var(--glow) border-box;border:1px solid transparent;
+    box-shadow:0 0 24px -6px rgba(95,227,255,.45),0 0 28px -10px rgba(255,210,122,.5)}
+  .play b{font-weight:500}
+  .play i{width:0;height:0;border-left:9px solid var(--gold);border-top:6px solid transparent;border-bottom:6px solid transparent;margin-right:-2px}
+  footer{margin-top:34px;text-align:center;font-size:11px;letter-spacing:.38em;text-indent:.38em;text-transform:uppercase;color:#8a96a8}
+  footer b{display:block;width:5px;height:5px;margin:0 auto 12px;transform:rotate(45deg);background:var(--gold);box-shadow:0 0 12px var(--gold)}
+  @media (display-mode:standalone){.a2hs{display:none}}
+  html.standalone .a2hs{display:none}
+  @media (prefers-reduced-motion:no-preference){
+    .hero{animation:float 7s ease-in-out infinite}
+    @keyframes float{50%{transform:translateY(-5px)}}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1 class="sr">Lantern Hall</h1>
+    <img class="hero" src="img/hero.webp" width="960" height="768" alt="Lantern Hall: a glowing crystal lantern ringed with runes" fetchpriority="high">
+    <p class="tag">A hall of pocket games</p>
+        <p class="lead">Tap a game to play.<span class="a2hs"> Add to Home Screen for full screen.</span></p>
+  </header>
+  <ul class="list" id="list"></ul>
+  <noscript><ul class="list" style="margin-top:8px;gap:12px"><li><a class="card" href="./breach/"><span class="body" style="display:block;margin:0;padding:18px 20px"><span class="name">Breach</span></span></a></li><li><a class="card" href="./emberfall/"><span class="body" style="display:block;margin:0;padding:18px 20px"><span class="name">Emberfall</span></span></a></li><li><a class="card" href="./voidbreaker/"><span class="body" style="display:block;margin:0;padding:18px 20px"><span class="name">Voidbreaker</span></span></a></li><li><a class="card" href="./mob-siege/"><span class="body" style="display:block;margin:0;padding:18px 20px"><span class="name">Mob Siege</span></span></a></li></ul></noscript>
+</main>
+<footer><b aria-hidden="true"></b>Lantern Hall</footer>
+<script>
+try{if(navigator.standalone||matchMedia('(display-mode:standalone)').matches)document.documentElement.classList.add('standalone')}catch(e){}
+const GAMES=[
+  {id:'breach',name:'Breach',subtitle:'Kepler-9',tag:'Squad shooter',c:'#5fe3ff',href:'./breach/',img:'img/card-breach.webp',
+   blurb:'Drop into a derelict hull, stack wild skills and hold the line against the brood. Dodge, stop to fire, and take down the Brood Mother.'},
+  {id:'emberfall',name:'Emberfall',subtitle:'The Cinder Descent',tag:'Dark fantasy RPG',c:'#ffb25a',href:'./emberfall/',img:'img/card-emberfall.webp',
+   blurb:'Walk the town of Cinderholt, forge your steel, then descend into the burning tower. Flick to dash, time your dodges and face the Cinder Warden.'},
+  {id:'voidbreaker',name:'Voidbreaker',subtitle:'Xeno Swarm',tag:'Horde survivor',c:'#b98cff',href:'./voidbreaker/',img:'img/card-voidbreaker.webp',
+   blurb:'Last marine on Kepler-9. Auto-fire, level up and hold the deck until evac arrives.'},
+  {id:'mob-siege',name:'Mob Siege',subtitle:'Storm the Keep',tag:'Crowd siege',c:'#ffd27a',href:'./mob-siege/',img:'img/card-mob-siege.webp',
+   blurb:'March a host through the war-gates, multiply your soldiers and tear down the enemy keep.'}
+];
+const LAST='lanternhall_last_game';
+let last='';try{last=localStorage.getItem(LAST)||''}catch(e){}
+const list=document.getElementById('list');
+GAMES.forEach((g,i)=>{
+  const li=document.createElement('li');
+  li.innerHTML=`<a class="card" href="${g.href}" data-id="${g.id}" style="--c:${g.c}" aria-labelledby="n-${g.id}" aria-describedby="b-${g.id}">
+    <div class="art"><img src="${g.img}" width="720" height="720" alt="" loading="${i<2?'eager':'lazy'}"${i<2?'':' fetchpriority="low"'} decoding="async">
+      <span class="chip">${g.tag}</span>${g.id===last?'<span class="recent">Keep playing</span>':''}</div>
+    <div class="body"><h2 class="name" id="n-${g.id}">${g.name}</h2><p class="sub">${g.subtitle}</p><p class="blurb" id="b-${g.id}">${g.blurb}</p>
+      <span class="play"><i aria-hidden="true"></i><b>Play</b></span></div></a>`;
+  list.appendChild(li);
+});
+/* loading feedback + warm-up of the tapped game */
+const warmed={};
+function warm(a){if(!a||warmed[a.href])return;warmed[a.href]=1;const l=document.createElement('link');l.rel='prefetch';l.href=a.href;document.head.appendChild(l)}
+list.addEventListener('touchstart',e=>warm(e.target.closest('a.card')),{passive:true});
+list.addEventListener('click',e=>{
+  const a=e.target.closest('a.card');if(!a)return;
+  try{localStorage.setItem(LAST,a.dataset.id)}catch(err){}
+  a.classList.add('going');const b=a.querySelector('.play b');if(b)b.textContent='Loading\u2026';
+});
+addEventListener('pageshow',()=>{list.querySelectorAll('.card.going').forEach(a=>{a.classList.remove('going');const b=a.querySelector('.play b');if(b)b.textContent='Play'})});
+</script>
+</body>
+</html>
