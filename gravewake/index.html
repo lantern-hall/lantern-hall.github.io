@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GRAVEWAKE">
+<meta name="theme-color" content="#07060c">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="Gravewake: Rise of the Unburied. A dark-fantasy necromancer RPG.">
+<title>GRAVEWAKE · Rise of the Unburied</title>
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2307060c'/%3E%3Cpath fill='%237dffb0' d='M8 2c2 2 3 4 3 6a3 3 0 11-6 0c0-2 1-4 3-6z'/%3E%3C/svg%3E">
+<style>
+:root{
+  --sa:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+  --ink:#efe8f4;--mut:#b7adc4;--soul:#7dffb0;--bone:#e8dcc0;--gold:#e8c56b;
+  --vio:#b48cff;--blood:#ff5a6a;--line:rgba(180,220,190,.18);--pan:rgba(10,8,16,.82);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#07060c;color:var(--ink);overflow:hidden;overscroll-behavior:none;touch-action:none;
+  font-family:-apple-system,"SF Pro Display",system-ui,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;view-transition-name:game-gravewake}
+.hubLink{position:fixed;z-index:60;left:max(12px,var(--sl));top:calc(var(--sa) + 8px);min-height:44px;display:none;align-items:center;
+  padding:0 14px;border-radius:999px;font:500 13px/1 system-ui;letter-spacing:.1em;text-transform:uppercase;color:#d9f5e4;
+  background:rgba(4,6,10,.78);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16);text-decoration:none}
+body.hubOn .hubLink{display:flex}
+body.hubOn .ov{padding-top:calc(62px + var(--sa))}
+@view-transition{navigation:auto}
+@media (prefers-reduced-motion:no-preference){::view-transition-new(root){animation:lhIn .42s cubic-bezier(.2,.8,.2,1) both}@keyframes lhIn{from{opacity:0;transform:scale(1.04)}}}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+
+#hud{position:fixed;inset:0;z-index:8;pointer-events:none}
+#hud.on{display:block}
+#topbar{position:absolute;top:calc(var(--sa) + 8px);left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);display:flex;gap:8px;align-items:flex-start}
+.glass{background:var(--pan);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
+  border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#vit{flex:1;border-radius:16px;padding:8px 10px 9px;min-width:0}
+#vit .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:700 12px/1 system-ui;color:var(--mut);letter-spacing:.04em}
+#vit b{color:#fff;font-size:13px}
+.bar{height:8px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:5px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+#hp i{background:linear-gradient(90deg,#c4283a,#ff6a5a)}
+#mp i{background:linear-gradient(90deg,#3a6ad4,#7dffb0)}
+#xp i{background:linear-gradient(90deg,#8a6a20,#e8c56b)}
+#xp{height:4px;margin-top:4px}
+#pauseBtn{pointer-events:auto;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex:none}
+#pauseBtn i{width:4px;height:16px;background:#fff;border-radius:2px;margin:0 2px}
+#questChip{position:absolute;top:calc(var(--sa) + 78px);left:calc(var(--sl) + 10px);right:calc(var(--sr) + 70px);
+  border-radius:12px;padding:7px 10px;font:600 12px/1.3 system-ui;color:#dce8d8}
+#questChip small{display:block;color:var(--soul);font:800 10px/1 system-ui;letter-spacing:.16em;text-transform:uppercase;margin-bottom:3px}
+#mm{position:absolute;top:calc(var(--sa) + 78px);right:calc(var(--sr) + 10px);width:52px;height:52px;border-radius:12px;border:1px solid var(--line);background:#0a0810}
+#bossHud{position:absolute;top:calc(var(--sa) + 140px);left:calc(var(--sl) + 18px);right:calc(var(--sr) + 18px);text-align:center;opacity:0;transition:opacity .3s}
+#bossHud.on{opacity:1}
+#bossHud .nm{font:700 15px/1.2 ui-serif,Georgia,serif;text-shadow:0 2px 10px #000}
+#bossHud .ph{font:800 11px system-ui;letter-spacing:.18em;color:var(--gold);margin-left:6px}
+#bossHud .bar{height:10px;margin-top:5px}
+#bossHud .bar i{background:linear-gradient(90deg,#7a1020,#ff4a4a)}
+#toast{position:absolute;left:50%;top:calc(var(--sa) + 148px);transform:translate(-50%,8px);opacity:0;transition:opacity .25s,transform .25s;
+  text-align:center;font:700 22px/1.15 ui-serif,Georgia,serif;text-shadow:0 2px 14px #000;max-width:90vw;pointer-events:none}
+#toast small{display:block;font:700 12px/1.4 system-ui;letter-spacing:.16em;text-transform:uppercase;color:var(--soul);margin-top:4px}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#coach{position:absolute;left:16px;right:16px;bottom:calc(var(--sb) + 292px);text-align:center;font:700 14px/1.35 system-ui;
+  color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}
+#coach span{display:inline-block;padding:10px 14px;border-radius:14px;background:rgba(6,8,12,.62)}
+
+#controls{position:fixed;inset:0;z-index:9;pointer-events:none}
+#controls.on{pointer-events:none}
+#stickZone{position:absolute;left:0;bottom:0;width:42%;height:38%;pointer-events:auto}
+#stick{position:absolute;width:118px;height:118px;margin:-59px 0 0 -59px;border-radius:50%;border:2px solid rgba(125,255,176,.28);
+  background:rgba(8,10,14,.28);display:none}
+#stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#d8ffe8,#3aaa68);box-shadow:0 0 16px rgba(125,255,176,.45)}
+#spells{position:absolute;right:calc(var(--sr) + 8px);bottom:calc(var(--sb) + 10px);display:grid;grid-template-columns:repeat(3,64px);gap:8px;pointer-events:auto;z-index:2}
+.spl{width:64px;height:64px;border-radius:18px;position:relative;overflow:hidden;border:1px solid rgba(180,220,190,.28);
+  background:rgba(10,8,16,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.spl b{font:800 10px/1 system-ui;letter-spacing:.04em;color:#e8f6ea}
+.spl small{font:700 9px/1 system-ui;color:var(--mut)}
+.spl .cd{position:absolute;inset:0;background:rgba(0,0,0,.55);transform-origin:bottom;transform:scaleY(0)}
+.spl.lock{opacity:.38}
+.spl.hot{box-shadow:0 0 0 2px var(--soul),0 0 18px rgba(125,255,176,.35)}
+#cmds{position:absolute;left:calc(var(--sl) + 10px);bottom:calc(var(--sb) + 10px);display:flex;flex-direction:column;gap:8px;pointer-events:auto;z-index:2}
+.cmd{min-width:92px;min-height:48px;border-radius:14px;padding:0 12px;background:rgba(10,8,16,.78);border:1px solid var(--line);
+  font:800 12px/1 system-ui;letter-spacing:.08em;text-transform:uppercase}
+.cmd.on{border-color:var(--soul);color:var(--soul)}
+#raiseBtn{position:absolute;left:50%;bottom:calc(var(--sb) + 168px);transform:translateX(-50%);min-width:132px;min-height:56px;
+  border-radius:18px;background:linear-gradient(180deg,#7dffb0,#2f9a58);color:#062012;font:900 15px/1 system-ui;letter-spacing:.12em;
+  text-transform:uppercase;box-shadow:0 8px 22px rgba(60,200,110,.35);display:none;pointer-events:auto;z-index:3}
+#raiseBtn.show{display:flex;align-items:center;justify-content:center}
+#actBtn{position:absolute;left:50%;bottom:calc(var(--sb) + 232px);transform:translateX(-50%);min-width:120px;min-height:48px;
+  border-radius:16px;background:rgba(10,8,16,.82);border:1px solid var(--gold);color:var(--gold);font:800 13px/1 system-ui;
+  letter-spacing:.1em;text-transform:uppercase;display:none;pointer-events:auto;z-index:3}
+#actBtn.show{display:flex;align-items:center;justify-content:center}
+
+.ov{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(16px + var(--sa)) calc(16px + var(--sr)) calc(18px + var(--sb)) calc(16px + var(--sl));
+  background:rgba(5,4,10,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s,visibility .22s;touch-action:pan-y}
+.ov.show{opacity:1;visibility:visible;pointer-events:auto}
+.panel{width:min(420px,100%);border-radius:20px;padding:16px;background:linear-gradient(180deg,rgba(22,16,32,.94),rgba(10,8,16,.96));
+  border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.panel h2{margin:0 0 6px;font:700 26px/1.1 ui-serif,Georgia,serif;text-align:center;color:#f4ead4}
+.panel p{margin:6px 0;font:500 15px/1.45 system-ui;color:var(--mut)}
+.btn{min-height:52px;width:100%;border-radius:16px;margin-top:10px;background:linear-gradient(180deg,#7dffb0,#2f9a58);color:#062012;
+  font:800 16px/1.15 system-ui;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.btn small{font:600 12px/1.3 system-ui;opacity:.85;margin-top:2px}
+.btn.alt{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--line)}
+.btn.warn{background:linear-gradient(180deg,#ff7a7a,#c4283a);color:#fff}
+.btn:disabled{opacity:.45}
+.row2{display:flex;gap:10px;width:100%}.row2 .btn{flex:1}
+.tabs{display:flex;gap:6px;width:min(420px,100%);margin:8px 0}
+.tabs button{flex:1;min-height:44px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--line);font:800 12px system-ui;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.tabs button.on{color:#062012;background:var(--soul);border-color:var(--soul)}
+.list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.item{width:100%;text-align:left;border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.05);border:1px solid var(--line);min-height:56px}
+.item b{display:block;font:700 15px system-ui}
+.item span{display:block;font:500 13px/1.35 system-ui;color:var(--mut);margin-top:2px}
+.item.on{border-color:var(--soul);box-shadow:0 0 0 1px var(--soul)}
+.item.lock{opacity:.5}
+.tal{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.tal .buy{min-width:72px;min-height:44px;border-radius:12px;background:rgba(125,255,176,.16);border:1px solid var(--soul);color:var(--soul);font:800 13px system-ui}
+.tal .buy:disabled{opacity:.4}
+
+#title{justify-content:flex-end;background:#07060c}
+#title .art{position:absolute;inset:0;background:#07060c url(title.jpg) center 28%/cover no-repeat;z-index:-1}
+#title .art:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,6,12,.35) 0%,rgba(7,6,12,.08) 28%,rgba(7,6,12,.55) 58%,rgba(7,6,12,.96) 100%)}
+#title .logo{position:absolute;left:0;right:0;top:calc(var(--sa) + 72px);text-align:center;view-transition-name:game-gravewake-t}
+#title .logo h1{margin:0;font:700 48px/1 ui-serif,Georgia,serif;letter-spacing:.16em;color:#f4ead4;text-shadow:0 0 28px rgba(125,255,176,.45),0 4px 18px #000}
+#title .logo small{display:block;margin-top:10px;font:700 12px system-ui;letter-spacing:.32em;text-transform:uppercase;color:var(--soul)}
+#title .panel{background:transparent;border:0;box-shadow:none;padding:0}
+#title .how{text-align:center;color:#d5cce0}
+.ver{margin-top:8px;text-align:center;font:600 12px system-ui;color:rgba(255,255,255,.5);min-height:28px}
+
+#intro{justify-content:center;background:#05040a}
+#intro .crawl{width:min(420px,100%);text-align:center}
+#intro h2{font:700 28px/1.2 ui-serif,Georgia,serif;color:#f4ead4;margin:0 0 14px}
+#intro p{font:500 17px/1.55 ui-serif,Georgia,serif;color:#d8cfe4;min-height:8em}
+#intro .btn{margin-top:22px}
+
+#dlg{justify-content:flex-end;background:linear-gradient(transparent 30%,rgba(5,4,10,.88) 62%)}
+#dlg .who{font:800 12px system-ui;letter-spacing:.18em;text-transform:uppercase;color:var(--soul);margin-bottom:6px}
+#dlg .txt{font:500 17px/1.45 ui-serif,Georgia,serif;color:#f0e8f6;min-height:4.2em}
+#dlg .btn{margin-top:14px}
+
+#dead{justify-content:center}
+#win{justify-content:center}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<a class="hubLink" href="../" aria-label="Back to Lantern Hall">‹ Lantern Hall</a>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="topbar">
+    <div id="vit" class="glass">
+      <div class="row"><b id="lvTxt">Lv 1 Necromancer</b><span id="armyTxt">Army 0/3</span></div>
+      <div class="bar" id="hp"><i></i></div>
+      <div class="bar" id="mp"><i></i></div>
+      <div class="bar" id="xp"><i></i></div>
+    </div>
+    <button id="pauseBtn" class="glass" aria-label="Pause"><i></i><i></i></button>
+  </div>
+  <div id="questChip" class="glass"><small>Quest</small><span id="questTxt">Awaken</span></div>
+  <canvas id="mm" width="52" height="52"></canvas>
+  <div id="bossHud"><div><span class="nm" id="bossNm"></span><span class="ph" id="bossPh"></span></div><div class="bar"><i id="bossHp"></i></div></div>
+  <div id="toast" role="status"></div>
+  <div id="coach"></div>
+</div>
+
+<div id="controls">
+  <div id="stickZone"></div>
+  <div id="stick"><i></i></div>
+  <div id="cmds">
+    <button class="cmd on" id="cmdFollow">Follow</button>
+    <button class="cmd" id="cmdAttack">Hunt</button>
+    <button class="cmd" id="cmdHold">Hold</button>
+  </div>
+  <button id="raiseBtn">Raise</button>
+  <button id="actBtn">Enter</button>
+  <div id="spells"></div>
+</div>
+
+<div id="title" class="ov show">
+  <div class="art"></div>
+  <div class="logo"><h1>GRAVEWAKE</h1><small>Rise of the Unburied</small></div>
+  <div class="panel">
+    <p class="how">Drag the left side to walk. Tap spells to cast. Raise the fallen and march with your legion.</p>
+    <button class="btn" id="bCont" hidden>Continue<small id="bContS">Saved vigil</small></button>
+    <button class="btn" id="bNew">New Vigil<small>Begin the unquiet night</small></button>
+    <button class="btn alt" id="bMute">Sound: On</button>
+    <div class="ver">Lantern Hall · v1.0.0</div>
+  </div>
+</div>
+
+<div id="intro" class="ov">
+  <div class="crawl">
+    <h2 id="introH">The rope broke</h2>
+    <p id="introP"></p>
+    <button class="btn" id="introGo">Rise</button>
+  </div>
+</div>
+
+<div id="dlg" class="ov">
+  <div class="panel">
+    <div class="who" id="dlgWho"></div>
+    <div class="txt" id="dlgTxt"></div>
+    <button class="btn" id="dlgGo">Continue</button>
+  </div>
+</div>
+
+<div id="pause" class="ov">
+  <div class="tabs" id="pauseTabs">
+    <button class="on" data-tab="menu">Menu</button>
+    <button data-tab="talents">Rites</button>
+    <button data-tab="gear">Relics</button>
+    <button data-tab="quests">Oaths</button>
+  </div>
+  <div class="panel" id="pauseBody"></div>
+</div>
+
+<div id="dead" class="ov">
+  <div class="panel">
+    <h2>The grave remembers</h2>
+    <p>Your body falls. The dead do not keep you. Rise again at the last shrine, poorer in gold, richer in spite.</p>
+    <button class="btn" id="bRise">Rise Again</button>
+  </div>
+</div>
+
+<div id="win" class="ov">
+  <div class="panel">
+    <h2>The Hollow Crown</h2>
+    <p id="winTxt">The living throne is silent. Your legion kneels in the ash. Vespermoor belongs to the unburied.</p>
+    <button class="btn" id="bWin">Keep Walking</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
