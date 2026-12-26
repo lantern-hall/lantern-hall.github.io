@@ -9,24 +9,51 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    time: { value: 0 },
-    grain: { value: 0.028 },
     vignette: { value: 0.48 }
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time; uniform float grain; uniform float vignette;
+    uniform sampler2D tDiffuse; uniform float vignette;
     varying vec2 vUv;
-    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       c.rgb = pow(max(c.rgb, 0.0), vec3(0.94));
       c.r *= 1.05; c.g *= 0.97; c.b *= 0.90;
       float d = distance(vUv, vec2(0.5, 0.46));
       c.rgb *= mix(1.0, smoothstep(0.96, 0.32, d), vignette);
-      float n = hash(vUv * vec2(390.0, 844.0) + time) - 0.5;
-      c.rgb += n * grain;
       gl_FragColor = c;
+    }`
+};
+
+const FXAAShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    resolution: { value: new THREE.Vector2(1 / 780, 1 / 1688) }
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 resolution; varying vec2 vUv;
+    void main(){
+      vec2 r = resolution;
+      vec3 rgbM = texture2D(tDiffuse, vUv).rgb;
+      vec3 rgbNW = texture2D(tDiffuse, vUv + vec2(-1.0,-1.0)*r).rgb;
+      vec3 rgbNE = texture2D(tDiffuse, vUv + vec2( 1.0,-1.0)*r).rgb;
+      vec3 rgbSW = texture2D(tDiffuse, vUv + vec2(-1.0, 1.0)*r).rgb;
+      vec3 rgbSE = texture2D(tDiffuse, vUv + vec2( 1.0, 1.0)*r).rgb;
+      vec3 luma = vec3(0.299, 0.587, 0.114);
+      float lM = dot(rgbM, luma);
+      float lNW = dot(rgbNW, luma); float lNE = dot(rgbNE, luma);
+      float lSW = dot(rgbSW, luma); float lSE = dot(rgbSE, luma);
+      float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+      float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+      vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+      float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+      float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+      dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * r;
+      vec3 a = 0.5 * (texture2D(tDiffuse, vUv + dir * (1.0/3.0 - 0.5)).rgb + texture2D(tDiffuse, vUv + dir * (2.0/3.0 - 0.5)).rgb);
+      vec3 b = a * 0.5 + 0.25 * (texture2D(tDiffuse, vUv + dir * -0.5).rgb + texture2D(tDiffuse, vUv + dir * 0.5).rgb);
+      float lB = dot(b, luma);
+      gl_FragColor = vec4(((lB < lMin) || (lB > lMax)) ? a : b, 1.0);
     }`
 };
 
@@ -34,7 +61,7 @@ const canvas = document.getElementById('c');
 const overlay = document.getElementById('fx');
 const fx = overlay.getContext('2d');
 
-let renderer, scene, camera, composer, bloomPass, gradePass;
+let renderer, scene, camera, composer, bloomPass, gradePass, fxaaPass;
 let sun, hemi, amb, playerLight, spellLight, spellLight2, castLight;
 const torchLights = [];
 let floorMesh, cobbleMesh, wallMesh, capMesh, trunkMesh, crownMesh;
@@ -45,9 +72,10 @@ const props = new Map();
 const shots = new Map();
 const mats = {};
 const mobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 500;
-let quality = mobile ? 1 : 2;
+let quality = 3;
 let fpsEma = 60;
 let qualityWait = 6.5;
+let lastFrameAt = 0;
 let W = 390, H = 844;
 let ready = false;
 
@@ -57,7 +85,10 @@ function canvasTex(draw, size, srgb){
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.anisotropy = 2;
+  t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
   t.needsUpdate = true;
   return t;
 }
@@ -74,14 +105,17 @@ function normalFrom(draw, size){
   for(let y=0;y<s;y++) for(let x=0;x<s;x++){
     const dx = h(x+1,y)-h(x-1,y), dy = h(x,y+1)-h(x,y-1);
     const i=(y*s+x)*4;
-    out.data[i] = Math.max(0, Math.min(255, (-dx*3.2)*127+128));
-    out.data[i+1] = Math.max(0, Math.min(255, (-dy*3.2)*127+128));
+    out.data[i] = Math.max(0, Math.min(255, (-dx*1.35)*127+128));
+    out.data[i+1] = Math.max(0, Math.min(255, (-dy*1.35)*127+128));
     out.data[i+2] = 255; out.data[i+3] = 255;
   }
   g.putImageData(out,0,0);
   const t = new THREE.CanvasTexture(g.canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
   return t;
 }
 function roughFrom(draw, size, lo, hi){
@@ -96,6 +130,7 @@ function roughFrom(draw, size, lo, hi){
   const t = new THREE.CanvasTexture(g.canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
   return t;
 }
 function stoneDraw(g, s, base, mortar){
@@ -120,7 +155,7 @@ function stoneHeight(g, s){
   for(let row=0; row<8; row++) for(let col=0; col<8; col++){
     const x = col*32 + ((row&1)?16:0);
     const y = row*32;
-    const shade = 150 + ((col*17+row*29)%70);
+    const shade = 176 + ((col*17+row*29)%28);
     g.fillStyle = 'rgb('+shade+','+shade+','+shade+')';
     g.fillRect(x+2, y+2, 26, 24);
   }
@@ -154,7 +189,7 @@ function brickHeight(g, s){
   for(let row=0; row<10; row++) for(let col=0; col<6; col++){
     const x = col*42 + ((row&1)?20:0);
     const y = row*26;
-    g.fillStyle = '#c8c8c8';
+    g.fillStyle = '#b4b4b4';
     g.fillRect(x+2, y+2, 38, 22);
   }
 }
@@ -163,13 +198,20 @@ function lam(opts){ return new THREE.MeshLambertMaterial(opts); }
 function makeMats(){
   const stoneMap = canvasTex((g,s)=>stoneDraw(g,s,[92,80,64],'#2a241e'), 256, true);
   const stoneN = normalFrom(stoneHeight, 256);
-  const stoneR = roughFrom(stoneHeight, 256, 0.62, 0.94);
+  const stoneR = roughFrom(stoneHeight, 256, 0.74, 0.9);
   const cobbleMap = canvasTex((g,s)=>stoneDraw(g,s,[110,98,80],'#3a3228'), 256, true);
   const grassMap = canvasTex(grassDraw, 256, true);
-  const grassN = normalFrom(grassDraw, 256);
+  const grassN = normalFrom((g,s)=>{
+    g.fillStyle = '#808080'; g.fillRect(0,0,s,s);
+    for(let i=0;i<180;i++){
+      const x=(i*73)%s, y=(i*41)%s;
+      g.fillStyle = i%2 ? '#8a8a8a' : '#767676';
+      g.fillRect(x, y, 2, 3);
+    }
+  }, 256);
   const brickMap = canvasTex(brickDraw, 256, true);
   const brickN = normalFrom(brickHeight, 256);
-  const brickR = roughFrom(brickHeight, 256, 0.58, 0.92);
+  const brickR = roughFrom(brickHeight, 256, 0.72, 0.88);
   mats.stone = std({ map: stoneMap, normalMap: stoneN, roughnessMap: stoneR, roughness: 1, metalness: 0.04 });
   mats.cobble = std({ map: cobbleMap, normalMap: stoneN, roughnessMap: stoneR, roughness: 1, metalness: 0.05 });
   mats.grass = std({ map: grassMap, normalMap: grassN, roughness: 0.96, metalness: 0.0 });
@@ -850,31 +892,46 @@ function drawOverlay(api){
   if(S.flash>0){ fx.fillStyle='rgba(180,40,30,'+(S.flash*0.28)+')'; fx.fillRect(0,0,W,H); }
 }
 
+function nativePixelRatio(){
+  return Math.min(window.devicePixelRatio || 1, 2);
+}
+function activePixelRatio(){
+  const full = nativePixelRatio();
+  if(quality > 0) return full;
+  if(mobile) return Math.min(full, 1.5);
+  return Math.max(1, Math.min(full, 1.5));
+}
 function applyQuality(){
   if(!renderer) return;
-  const pr = quality>=2 ? Math.min(1.1, window.devicePixelRatio||1) : 1;
+  const pr = activePixelRatio();
   renderer.setPixelRatio(pr);
   renderer.setSize(W, H, false);
-  if(composer) composer.setSize(W, H);
-  if(bloomPass){
-    bloomPass.enabled = quality>=1;
-    bloomPass.setSize(quality>=2 ? W : Math.round(W*0.6), quality>=2 ? H : Math.round(H*0.6));
+  if(composer){
+    composer.setPixelRatio(pr);
+    composer.setSize(W, H);
+    composer.renderTarget1.samples = 4;
+    composer.renderTarget2.samples = 4;
   }
-  if(gradePass) gradePass.enabled = quality>=1;
-  sun.castShadow = quality>=2;
-  renderer.shadowMap.enabled = quality>=2;
+  if(bloomPass) bloomPass.enabled = quality>=2;
+  if(fxaaPass){
+    fxaaPass.enabled = true;
+    fxaaPass.uniforms.resolution.value.set(1 / Math.max(1, W * pr), 1 / Math.max(1, H * pr));
+  }
+  if(gradePass) gradePass.enabled = true;
+  sun.castShadow = quality>=3;
+  renderer.shadowMap.enabled = quality>=3;
 }
 
 function resize(){
   W = window.innerWidth; H = window.innerHeight;
-  overlay.width = Math.round(W * Math.min(1.15, window.devicePixelRatio||1));
-  overlay.height = Math.round(H * Math.min(1.15, window.devicePixelRatio||1));
+  overlay.width = Math.round(W * nativePixelRatio());
+  overlay.height = Math.round(H * nativePixelRatio());
   overlay.style.width = W+'px'; overlay.style.height = H+'px';
   applyQuality();
 }
 
 function init(){
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.28;
@@ -899,10 +956,15 @@ function init(){
   castLight = new THREE.PointLight(0x6dff78, 0, 6, 2); scene.add(castLight);
   for(let i=0;i<3;i++){ const L = new THREE.PointLight(0xff8a30, 0, 7.5, 2); torchLights.push(L); scene.add(L); }
 
+  renderer.setPixelRatio(nativePixelRatio());
   composer = new EffectComposer(renderer);
+  composer.renderTarget1.samples = 4;
+  composer.renderTarget2.samples = 4;
   composer.addPass(new RenderPass(scene, camera));
-  bloomPass = new UnrealBloomPass(new THREE.Vector2(Math.round(W*0.6), Math.round(H*0.6)), 0.42, 0.5, 0.78);
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(Math.round(W), Math.round(H)), 0.42, 0.5, 0.78);
   composer.addPass(bloomPass);
+  fxaaPass = new ShaderPass(FXAAShader);
+  composer.addPass(fxaaPass);
   gradePass = new ShaderPass(GradeShader);
   composer.addPass(gradePass);
   composer.addPass(new OutputPass());
@@ -917,10 +979,12 @@ function frame(api){
     if(renderer){ renderer.setClearColor(0x070504,1); renderer.clear(); }
     return;
   }
-  const dt = 1/Math.max(1, api.S.fps||60);
-  fpsEma = fpsEma*0.9 + (api.S.fps||60)*0.1;
-  qualityWait -= dt;
-  const maxQ = mobile ? 1 : 2;
+  const now = performance.now();
+  const realDt = lastFrameAt ? Math.min(0.25, (now - lastFrameAt) / 1000) : 1/60;
+  lastFrameAt = now;
+  fpsEma = fpsEma*0.85 + (1/Math.max(realDt, 0.001))*0.15;
+  qualityWait -= realDt;
+  const maxQ = 3;
   if(qualityWait<=0){
     if(fpsEma < 45 && quality>0){ quality--; applyQuality(); qualityWait = 2.2; }
     else if(fpsEma > 56 && quality<maxQ){ quality++; applyQuality(); qualityWait = 3.0; }
@@ -930,9 +994,7 @@ function frame(api){
   syncActors(api);
   syncLights(api);
   syncCamera(api);
-  gradePass.uniforms.time.value = api.S.time;
-  if(quality>=1) composer.render();
-  else renderer.render(scene, camera);
+  composer.render();
   drawOverlay(api);
 }
 

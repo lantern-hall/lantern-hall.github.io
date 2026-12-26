@@ -159,7 +159,7 @@ function power(){ return 9+S.lv*1.7+gearStat('dmg'); }
 function minionMul(){ return 1+talent('b_hp')*0.18+gearStat('min')*0.03; }
 
 function resize(){
-  DPR=Math.min(1.15, window.devicePixelRatio||1);
+  DPR=Math.min(2, window.devicePixelRatio||1);
   W=window.innerWidth; H=window.innerHeight;
   overlay.width=Math.round(W*DPR); overlay.height=Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
