@@ -818,8 +818,8 @@ function syncCamera(api){
   const px = S.px/TILE, pz = S.py/TILE;
   const shx = S.shake ? (Math.random()-0.5)*S.shake*0.015 : 0;
   const shy = S.shake ? (Math.random()-0.5)*S.shake*0.015 : 0;
-  camera.position.set(px + 8.4 + shx, 10.6, pz + 8.4 + shy);
-  camera.lookAt(px, 0.8, pz);
+  camera.position.set(px + 11.6 + shx, 14.2, pz + 11.6 + shy);
+  camera.lookAt(px, 0.55, pz);
 }
 
 function drawOverlay(api){
@@ -881,7 +881,7 @@ function init(){
   renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x0c0a08, 0.024);
-  camera = new THREE.PerspectiveCamera(36, 1, 0.1, 70);
+  camera = new THREE.PerspectiveCamera(38, 1, 0.1, 90);
   makeMats();
   amb = new THREE.AmbientLight(0x8a7460, 0.66); scene.add(amb);
   hemi = new THREE.HemisphereLight(0xb09a80, 0x2a2018, 0.44); scene.add(hemi);
@@ -936,6 +936,17 @@ function frame(api){
   drawOverlay(api);
 }
 
+function screenToGround(sx, sy){
+  if(!camera) return null;
+  const ndc = new THREE.Vector2((sx / W) * 2 - 1, -(sy / H) * 2 + 1);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(ndc, camera);
+  const hit = new THREE.Vector3();
+  const ok = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit);
+  if(!ok) return null;
+  return { x: hit.x * 32, y: hit.z * 32 };
+}
+
 function moveAxes(mx, my){
   if(!camera) return { x: mx, y: my };
   const forward = new THREE.Vector3();
@@ -949,4 +960,4 @@ function moveAxes(mx, my){
 }
 
 init();
-window.Grave3D = { frame, moveAxes, resize, get quality(){ return quality; } };
+window.Grave3D = { frame, moveAxes, screenToGround, resize, get quality(){ return quality; } };

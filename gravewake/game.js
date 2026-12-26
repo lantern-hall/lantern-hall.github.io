@@ -113,8 +113,8 @@ const MOB = {
 const canvas = document.getElementById('c');
 const overlay = document.getElementById('fx');
 const ctx = overlay.getContext('2d');
-const mm = document.getElementById('mm');
-const mmx = mm.getContext('2d');
+const HINT_KEY = 'lh_gravewake_move_hint';
+let mm = null, mmx = null;
 const lightCv = document.createElement('canvas');
 const lightCx = lightCv.getContext('2d');
 const bloomCv = document.createElement('canvas');
@@ -1082,6 +1082,7 @@ function spawnNpcs(){
 /* update */
 const keys={};
 const stick={ on:false, id:null, dx:0, dy:0, ox:0, oy:0 };
+const tap={ id:null, x:0, y:0, moved:false };
 function update(dt){
   S.time+=dt;
   if(S.scene!=='play'||S.paused) return;
@@ -1095,19 +1096,27 @@ function update(dt){
   if(keys.a||keys.ArrowLeft) mx-=1; if(keys.d||keys.ArrowRight) mx+=1;
   if(keys.w||keys.ArrowUp) my-=1; if(keys.s||keys.ArrowDown) my+=1;
   const mag=Math.hypot(mx,my); if(mag>1){ mx/=mag; my/=mag; }
-  // iso stick: screen up should walk north-ish in world. Keep cartesian for simplicity, rotate input.
-  let wx, wy;
-  if(window.Grave3D && window.Grave3D.moveAxes){
-    const ax = window.Grave3D.moveAxes(mx, my);
-    wx = ax.x; wy = ax.y;
-  } else {
-    wx = 0.5 * (mx / ISOX + my / ISOY);
-    wy = 0.5 * (my / ISOY - mx / ISOX);
+  let wx=0, wy=0;
+  if(mag>0.08){
+    S.goto=null;
+    if(window.Grave3D && window.Grave3D.moveAxes){
+      const ax = window.Grave3D.moveAxes(mx, my);
+      wx = ax.x; wy = ax.y;
+    } else {
+      wx = 0.5 * (mx / ISOX + my / ISOY);
+      wy = 0.5 * (my / ISOY - mx / ISOX);
+    }
+  } else if(S.goto){
+    const dx=S.goto.x-S.px, dy=S.goto.y-S.py, d=Math.hypot(dx,dy);
+    if(d<10) S.goto=null;
+    else { wx=dx/d; wy=dy/d; }
   }
   const spd=96+gearStat('dmg')*0.3;
   const nx=S.px+wx*spd*dt, ny=S.py+wy*spd*dt;
-  if(walkablePx(nx,S.py,9)) S.px=nx;
-  if(walkablePx(S.px,ny,9)) S.py=ny;
+  const movedX=walkablePx(nx,S.py,9), movedY=walkablePx(S.px,ny,9);
+  if(movedX) S.px=nx;
+  if(movedY) S.py=ny;
+  if(S.goto && !movedX && !movedY) S.goto=null;
   S.moving = !!(mx||my);
   if(mx||my) S.face = (wx>=0)?1:-1;
   S.mp=Math.min(S.mmp, S.mp+(5+S.lv*0.22)*dt);
@@ -1117,7 +1126,7 @@ function update(dt){
   if(eNear && S.dartT<=0){ cast('dart'); S.dartT=0.52; }
   updateMinions(dt); updateEnemies(dt); updateShots(dt); updateBits(dt); spawnWild(dt); checkInteract(); reveal();
   if(S.toastT>0){ S.toastT-=dt; if(S.toastT<=0) document.getElementById('toast').classList.remove('on'); }
-  if(S.coach && S.playT>22) S.coach='';
+  if(S.hintT>0){ S.hintT-=dt; if(S.hintT<=0){ const h=document.getElementById('hint'); if(h) h.classList.remove('on'); } }
   S.saveT+=dt; if(S.saveT>12){ S.saveT=0; saveGame(); }
   if(S.boss && S.boss.hp>0){
     const pct=S.boss.hp/S.boss.mhp;
@@ -1686,6 +1695,7 @@ function drawVignette(){
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
 }
 function drawMinimap(){
+  if(!mm||!mmx) return;
   const mw=mm.width, mh=mm.height;
   mmx.fillStyle='#0a0806'; mmx.fillRect(0,0,mw,mh);
   if(S.dungeon){
@@ -1721,17 +1731,13 @@ function syncHud(){
   document.getElementById('mpOrb').querySelector('i').style.height=(100*S.mp/S.mmp)+'%';
   document.getElementById('hpTxt').textContent=Math.max(0,Math.round(S.hp));
   document.getElementById('mpTxt').textContent=Math.round(S.mp);
-  document.getElementById('armyTxt').textContent='Legion '+S.minions.length+'/'+armyCap()+'  ·  Lv '+S.lv+'  ·  '+S.gold+' gold';
-  const q=QUESTS.find(x=>x.id===S.quest);
-  document.getElementById('questLine').textContent=q?q.title:'';
-  let place='Vespermoor';
-  if(S.dungeon) place=(POIS.find(p=>p.id===S.dungeon.id)||{}).name+' · '+S.floor;
-  else if(inTown()) place=dist(S.px,S.py,62*TILE,114*TILE)<150?'Hearthfall':'Lament Hamlet';
-  else place=({ashen:'Ashen March', wood:'Whisperwood', mire:'Mire of Laments', waste:'Ossuary Waste', cath:'Cathedral March', throne:'Hollow Approach'})[biomeAt((S.px/TILE)|0,(S.py/TILE)|0)]||'Vespermoor';
-  document.getElementById('place').childNodes[0].textContent=place;
-  document.getElementById('coach').innerHTML=S.coach?'<span>'+S.coach+'</span>':'';
+  const need=xpNeed(S.lv);
+  document.getElementById('xpFill').style.width=Math.max(0, Math.min(100, 100*S.xp/need))+'%';
+  const bar=['drain','spear','curse', S.lv>=10?'nova':'boom'];
   for(const sp of SPELLS){
     const btn=document.getElementById('sp_'+sp.id); if(!btn) continue;
+    const show=bar.includes(sp.id) && S.lv>=sp.lv;
+    btn.classList.toggle('hide', !show);
     btn.classList.toggle('lock', S.lv<sp.lv);
     const cd=S.cds[sp.id]||0;
     btn.querySelector('.cd').style.transform='scaleY('+(cd>0?clamp(cd/sp.cd,0,1):0)+')';
@@ -1742,6 +1748,12 @@ function syncChrome(){
   document.getElementById('hud').style.display=play?'block':'none';
   document.getElementById('dock').classList.toggle('on', S.scene==='play');
   document.getElementById('stickZone').style.display=S.scene==='play'?'block':'none';
+  document.getElementById('stick').style.display=S.scene==='play'?'block':'none';
+  document.getElementById('menuBtn').style.display=(S.scene==='play')?'block':'none';
+  if(S.scene!=='play'){
+    document.getElementById('raiseBtn').classList.remove('show');
+    document.getElementById('actBtn').classList.remove('show');
+  }
   const hub=S.scene==='title'||S.scene==='pause'||S.scene==='dead'||S.scene==='win';
   document.body.classList.toggle('hubOn', hub);
 }
@@ -1749,7 +1761,9 @@ function showOverlay(id,on){ document.getElementById(id).classList.toggle('show'
 function buildSpells(){
   const box=document.getElementById('spells'); box.innerHTML='';
   for(const sp of SPELLS){
+    if(sp.id==='dart') continue;
     const b=document.createElement('button'); b.className='spl'; b.id='sp_'+sp.id;
+    b.setAttribute('aria-label', sp.name);
     b.innerHTML='<canvas width="32" height="32"></canvas><b>'+sp.name+'</b><i class="cd"></i>';
     const ic=b.querySelector('canvas'); ic.width=48; ic.height=48; if(ICON[sp.id]) ic.getContext('2d').drawImage(ICON[sp.id],0,0);
     b.addEventListener('pointerdown', e=>{ e.preventDefault(); e.stopPropagation(); audio(); cast(sp.id); });
@@ -1788,6 +1802,9 @@ function renderPause(tab){
     let html='<h2>Oaths</h2><div class="list">';
     for(const q of QUESTS) html+='<div class="item'+(q.id===S.quest?'':'')+'"><b>'+q.title+'</b><span>'+q.text+'</span></div>';
     html+='</div>'; body.innerHTML=html;
+  } else if(tab==='map'){
+    body.innerHTML='<h2>Map</h2><canvas id="mapCv" width="320" height="220"></canvas>';
+    mm=body.querySelector('#mapCv'); mmx=mm.getContext('2d'); drawMinimap();
   } else {
     let html='<h2>Hero</h2><div class="doll">';
     html+='<button class="slot" data-slot="helm"><small>Helm</small><b style="color:'+(S.gear.helm?RARITY[S.gear.helm.rar].col:'#8d8070')+'">'+(S.gear.helm?S.gear.helm.name:'Empty')+'</b></button>';
@@ -1932,16 +1949,23 @@ function startNew(){
   recalc(); S.hp=S.mhp; S.mp=S.mmp;
   S.minions=[]; S.enemies=[]; S.corpses=[]; S.shots=[]; S.parts=[]; S.drops=[];
   S.shrine={x:74,y:116}; S.px=74.5*TILE; S.py=129.2*TILE;
-  S.coach='A corpse waits in the barrow. Raise it.';
+  S.coach='';
   spawnNpcs();
   enterDungeon('barrow',1);
   S.corpses.push({x:S.px+26,y:S.py-8,kind:'skeleton',t:999});
   S.corpses.push({x:S.px-22,y:S.py+14,kind:'skeleton',t:999});
   S.enemies.push(makeEnemy('robber', S.px+64, S.py-36, 1));
   S.enemies.push(makeEnemy('robber', S.px-50, S.py-44, 1));
-  S.scene='play'; showOverlay('title', false); showOverlay('intro', false); syncChrome(); saveGame();
+  S.scene='play'; showOverlay('title', false); showOverlay('intro', false); syncChrome(); showMoveHint(); saveGame();
 }
-function continueGame(){ const o=loadSave(); if(!o) return startNew(); applySave(o); S.scene='play'; showOverlay('title', false); syncChrome(); toast('The vigil resumes','Level '+S.lv); }
+function showMoveHint(){
+  let seen=false; try{ seen=localStorage.getItem(HINT_KEY)==='1'; }catch(e){}
+  if(seen) return;
+  const h=document.getElementById('hint'); if(!h) return;
+  h.classList.add('on'); S.hintT=3;
+  try{ localStorage.setItem(HINT_KEY,'1'); }catch(e){}
+}
+function continueGame(){ const o=loadSave(); if(!o) return startNew(); applySave(o); S.scene='play'; showOverlay('title', false); syncChrome(); showMoveHint(); }
 
 const INTRO=[
   ['The rope broke','They hanged you at dusk for listening to the dead. The rope snapped. The graves did not.'],
@@ -1953,31 +1977,58 @@ function paintIntro(){ document.getElementById('introH').textContent=INTRO[S.int
 function toggleMute(){ muted=!muted; try{ localStorage.setItem(MUTE_KEY, muted?'1':'0'); }catch(e){} if(master) master.gain.value=muted?0:0.2; document.getElementById('bMute').textContent='Sound: '+(muted?'Off':'On'); }
 
 /* input */
+function restick(){
+  const stickEl=document.getElementById('stick');
+  stickEl.style.left=''; stickEl.style.top=''; stickEl.style.bottom='';
+  stickEl.querySelector('i').style.transform='translate(0,0)';
+}
 function bind(){
   const zone=document.getElementById('stickZone');
   const stickEl=document.getElementById('stick');
   const knob=stickEl.querySelector('i');
   const setStick=(cx,cy)=>{
-    const dx=cx-stick.ox, dy=cy-stick.oy, m=Math.hypot(dx,dy), max=44, k=m>max?max/m:1;
+    const dx=cx-stick.ox, dy=cy-stick.oy, m=Math.hypot(dx,dy), max=32, k=m>max?max/m:1;
     stick.dx=(dx*k)/max; stick.dy=(dy*k)/max;
     knob.style.transform='translate('+(dx*k)+'px,'+(dy*k)+'px)';
   };
   zone.addEventListener('pointerdown', e=>{
     if(S.scene!=='play') return;
-    audio(); stick.on=true; stick.id=e.pointerId; stick.ox=e.clientX; stick.oy=e.clientY;
-    stickEl.style.display='block'; stickEl.style.left=e.clientX+'px'; stickEl.style.top=e.clientY+'px';
+    if(e.target.closest('button')) return;
+    audio(); stick.on=true; stick.id=e.pointerId; stick.ox=e.clientX; stick.oy=e.clientY; S.goto=null;
+    stickEl.style.left=(e.clientX-37)+'px'; stickEl.style.top=(e.clientY-37)+'px'; stickEl.style.bottom='auto';
     knob.style.transform='translate(0,0)'; zone.setPointerCapture(e.pointerId);
   });
   zone.addEventListener('pointermove', e=>{ if(stick.on&&e.pointerId===stick.id) setStick(e.clientX,e.clientY); });
-  const end=e=>{ if(e.pointerId!==stick.id) return; stick.on=false; stick.dx=stick.dy=0; stickEl.style.display='none'; };
+  const end=e=>{ if(e.pointerId!==stick.id) return; stick.on=false; stick.dx=stick.dy=0; restick(); };
   zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  const worldTap=e=>{
+    if(S.scene!=='play' || e.clientX < innerWidth*0.5) return;
+    if(e.target.closest('button')) return;
+    tap.id=e.pointerId; tap.x=e.clientX; tap.y=e.clientY; tap.moved=false;
+  };
+  const worldMove=e=>{
+    if(tap.id!==e.pointerId) return;
+    if(Math.hypot(e.clientX-tap.x, e.clientY-tap.y)>12) tap.moved=true;
+  };
+  const worldEnd=e=>{
+    if(tap.id!==e.pointerId) return;
+    tap.id=null;
+    if(tap.moved || S.scene!=='play') return;
+    if(!window.Grave3D || !window.Grave3D.screenToGround) return;
+    const g=window.Grave3D.screenToGround(e.clientX, e.clientY);
+    if(g) S.goto=g;
+  };
+  canvas.addEventListener('pointerdown', worldTap);
+  canvas.addEventListener('pointermove', worldMove);
+  canvas.addEventListener('pointerup', worldEnd);
+  overlay.addEventListener('pointerdown', worldTap);
   document.getElementById('raiseBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); audio(); raiseAction(); });
   document.getElementById('actBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); e.stopPropagation(); audio(); doAct(); });
   document.getElementById('menuBtn').onclick=()=>{ audio(); openPause('char'); };
-  document.getElementById('invBtn').onclick=()=>{ audio(); openPause('char'); };
-  document.getElementById('cmdFollow').onclick=()=>setCmd('follow');
-  document.getElementById('cmdAttack').onclick=()=>setCmd('attack');
-  document.getElementById('cmdHold').onclick=()=>setCmd('hold');
+  document.getElementById('cmdBtn').onclick=()=>{
+    const order=['follow','attack','hold'];
+    setCmd(order[(order.indexOf(S.cmd)+1)%order.length]);
+  };
   document.getElementById('bNew').onclick=()=>{ audio(); showIntro(); };
   document.getElementById('bCont').onclick=()=>{ audio(); continueGame(); };
   document.getElementById('bMute').onclick=()=>{ audio(); toggleMute(); };
@@ -2003,9 +2054,8 @@ function bind(){
 }
 function setCmd(c){
   S.cmd=c; if(c==='hold') S.minions.forEach(m=>{ m.hx=m.x; m.hy=m.y; });
-  document.getElementById('cmdFollow').classList.toggle('on', c==='follow');
-  document.getElementById('cmdAttack').classList.toggle('on', c==='attack');
-  document.getElementById('cmdHold').classList.toggle('on', c==='hold');
+  const btn=document.getElementById('cmdBtn');
+  if(btn) btn.textContent = c==='attack'?'Hunt':c==='hold'?'Hold':'Follow';
   sfx('ui');
 }
 
