@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GRAVEWAKE">
+<meta name="theme-color" content="#070504">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="Gravewake: Rise of the Unburied. A dark gothic necromancer ARPG.">
+<title>GRAVEWAKE · Rise of the Unburied</title>
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23070504'/%3E%3Cpath fill='%238a1c1c' d='M8 2c2 2 3 4 3 6a3 3 0 11-6 0c0-2 1-4 3-6z'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Cinzel;src:url(fonts/Cinzel-SemiBold.ttf) format("truetype");font-weight:600;font-display:swap}
+@font-face{font-family:Cinzel;src:url(fonts/Cinzel-Bold.ttf) format("truetype");font-weight:700;font-display:swap}
+@font-face{font-family:"IM Fell English";src:url(fonts/IMFellEnglish.ttf) format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"IM Fell English";src:url(fonts/IMFellEnglish-Italic.ttf) format("truetype");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:UnifrakturMaguntia;src:url(fonts/UnifrakturMaguntia.ttf) format("truetype");font-weight:400;font-display:swap}
+:root{
+  --sa:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+  --ink:#d8cbb8;--mut:#8d8070;--bone:#cbb892;--gold:#b08948;--blood:#8e1e1e;
+  --soul:#6f8f62;--line:#5a4630;--panel:#120e0c;
+  --serif:"IM Fell English","Palatino Linotype",Palatino,Georgia,serif;
+  --display:Cinzel,"Palatino Linotype",Palatino,Georgia,serif;
+  --black:UnifrakturMaguntia,"IM Fell English",Georgia,serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#070504;color:var(--ink);overflow:hidden;overscroll-behavior:none;touch-action:none;
+  font-family:var(--serif);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+canvas#c,canvas#fx{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+canvas#c{view-transition-name:game-gravewake}
+canvas#fx{pointer-events:none;z-index:2}
+.hubLink{position:fixed;z-index:60;left:max(12px,var(--sl));top:calc(var(--sa) + 8px);min-height:44px;display:none;align-items:center;
+  padding:0 14px;border:1px solid var(--line);color:var(--bone);background:rgba(8,6,5,.88);
+  font:600 12px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;text-decoration:none}
+body.hubOn .hubLink{display:flex}
+body.hubOn .ov{padding-top:calc(62px + var(--sa))}
+@view-transition{navigation:auto}
+@media (prefers-reduced-motion:no-preference){::view-transition-new(root){animation:lhIn .42s cubic-bezier(.2,.8,.2,1) both}@keyframes lhIn{from{opacity:0;transform:scale(1.04)}}}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+
+#hud{position:fixed;inset:0;z-index:8;pointer-events:none;display:none}
+#topstrip{position:absolute;top:calc(var(--sa) + 8px);left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);
+  display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+#place{font:700 12px/1.2 var(--display);letter-spacing:.18em;text-transform:uppercase;color:var(--bone);text-shadow:0 2px 8px #000}
+#place small{display:block;margin-top:4px;font:400 12px/1.2 var(--serif);letter-spacing:.04em;color:var(--mut);text-transform:none}
+#menuBtn{pointer-events:auto;width:46px;height:46px;border:1px solid #8a7048;background:
+  linear-gradient(#2c2218,#100c0a);color:var(--bone);font:700 18px/1 var(--display);
+  box-shadow:inset 0 0 0 1px #3a2c1c,0 0 0 1px #1a120c,0 8px 16px rgba(0,0,0,.45)}
+#questLine{position:absolute;top:calc(var(--sa) + 58px);left:calc(var(--sl) + 10px);right:calc(var(--sr) + 70px);
+  font:400 italic 13px/1.3 var(--serif);color:#c8b89a;text-shadow:0 1px 6px #000}
+#mm{position:absolute;top:calc(var(--sa) + 56px);right:calc(var(--sr) + 10px);width:54px;height:54px;
+  border:1px solid #8a7048;background:#0a0806;box-shadow:inset 0 0 0 1px #2a2018,0 6px 14px rgba(0,0,0,.5)}
+#bossHud{position:absolute;top:calc(var(--sa) + 118px);left:calc(var(--sl) + 18px);right:calc(var(--sr) + 18px);text-align:center;opacity:0;transition:opacity .3s}
+#bossHud.on{opacity:1}
+#bossHud .nm{font:700 15px/1.2 var(--display);letter-spacing:.1em;color:#e6d3b0;text-shadow:0 2px 10px #000}
+#bossHud .ph{margin-left:8px;font:700 11px var(--display);letter-spacing:.2em;color:#a33}
+#bossHud .bar{height:9px;margin-top:6px;border:1px solid #6a3020;background:#140808;position:relative;
+  box-shadow:inset 0 0 0 1px #2a1010,0 0 12px rgba(120,20,16,.35)}
+#bossHud .bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#4a0c0c,#c03028 70%,#e8a070)}
+#toast{position:absolute;left:50%;top:calc(var(--sa) + 154px);transform:translate(-50%,8px);opacity:0;transition:opacity .25s,transform .25s;
+  text-align:center;font:400 22px/1.15 var(--black);color:#eadcc4;text-shadow:0 2px 12px #000;max-width:90vw;pointer-events:none}
+#toast small{display:block;margin-top:4px;font:400 italic 13px/1.3 var(--serif);letter-spacing:.04em;color:#9aaa78}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#coach{position:absolute;left:18px;right:18px;bottom:calc(var(--sb) + 292px);text-align:center;pointer-events:none;
+  font:400 14px/1.35 var(--serif);color:#e6d8c0;text-shadow:0 1px 4px #000}
+#coach span{display:inline-block;padding:8px 12px;border:1px solid rgba(138,112,72,.7);background:rgba(8,6,5,.78)}
+
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:9;pointer-events:none;
+  padding:12px calc(var(--sr) + 8px) calc(var(--sb) + 8px) calc(var(--sl) + 8px);
+  background:
+    linear-gradient(transparent,rgba(6,4,3,.55) 18%,rgba(10,7,5,.97)),
+    repeating-linear-gradient(90deg,rgba(255,220,160,.015) 0 2px,transparent 2px 7px);
+  display:none}
+#dock.on{display:block}
+#dock:before{content:"";position:absolute;left:10px;right:10px;top:8px;height:1px;
+  background:linear-gradient(90deg,transparent,#8a7048 18%,#cbb892 50%,#8a7048 82%,transparent);opacity:.55}
+#dockRow{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;pointer-events:none}
+.orb{width:82px;height:82px;border-radius:50%;position:relative;flex:none;pointer-events:none;
+  border:3px solid #8a7048;overflow:hidden;background:
+    radial-gradient(circle at 50% 40%,#2a1814,#0a0606 70%);
+  box-shadow:inset 0 0 22px #000,0 0 0 2px #1a120c,0 0 0 5px #3a2a1c,0 0 0 6px #6a5234,0 12px 22px rgba(0,0,0,.7)}
+.orb:before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  box-shadow:inset 0 10px 16px rgba(255,220,180,.12), inset 0 -16px 22px rgba(0,0,0,.55)}
+.orb:after{content:"";position:absolute;left:16px;right:22px;top:10px;height:16px;border-radius:50%;
+  background:linear-gradient(180deg,rgba(255,236,210,.38),transparent);pointer-events:none}
+.orb i{position:absolute;left:-8%;right:-8%;bottom:0;display:block;border-radius:40% 40% 0 0}
+#hpOrb i{background:
+  radial-gradient(circle at 36% 18%,rgba(255,160,120,.55),transparent 28%),
+  linear-gradient(180deg,#e05840,#8a1410 55%,#3a0606)}
+#mpOrb i{background:
+  radial-gradient(circle at 36% 18%,rgba(180,220,230,.45),transparent 28%),
+  linear-gradient(180deg,#7aa0b4,#244858 55%,#0c1418)}
+.orb b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 13px var(--display);color:#f0e2cc;text-shadow:0 1px 3px #000}
+#skillWrap{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto;min-width:0}
+#spells{display:grid;grid-template-columns:repeat(3,52px);gap:5px;justify-content:center}
+.spl{width:54px;height:54px;position:relative;overflow:hidden;border:1px solid #8a7048;
+  background:radial-gradient(circle at 50% 30%,#3a2c1c,#100c0a 70%);
+  box-shadow:inset 0 0 0 1px #3a2c1c,inset 0 0 12px rgba(0,0,0,.55),0 4px 10px rgba(0,0,0,.4);color:var(--bone);
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:3px}
+.spl canvas{position:absolute;left:50%;top:3px;width:32px;height:32px;margin-left:-16px;image-rendering:auto}
+.spl b{font:700 8px/1 var(--display);letter-spacing:.04em;position:relative;z-index:1}
+.spl .cd{position:absolute;inset:0;background:rgba(0,0,0,.62);transform-origin:bottom;transform:scaleY(0)}
+.spl.lock{opacity:.35}
+#cmdRow{display:flex;gap:5px}
+.cmd{min-width:58px;min-height:36px;padding:0 8px;border:1px solid #5a4630;background:linear-gradient(#1c1612,#100c0a);color:#b8a888;
+  font:700 10px/1 var(--display);letter-spacing:.12em;text-transform:uppercase}
+.cmd.on{color:#e6d3b0;border-color:#b08948;box-shadow:inset 0 0 0 1px #b08948,0 0 10px rgba(176,137,72,.25)}
+#invBtn{pointer-events:auto;width:48px;height:46px;border:1px solid #8a7048;background:linear-gradient(#2a2118,#120e0c);
+  color:var(--bone);font:700 10px/1 var(--display);letter-spacing:.1em}
+
+#stickZone{position:fixed;left:0;bottom:calc(var(--sb) + 96px);width:46%;height:34%;z-index:8;pointer-events:auto}
+#stick{position:fixed;width:108px;height:108px;margin:-54px 0 0 -54px;border-radius:50%;border:1px solid rgba(176,137,72,.4);
+  background:rgba(8,6,5,.32);display:none;z-index:8;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#6a5840,#2a2018);border:1px solid #8a7048}
+#raiseBtn,#actBtn{position:fixed;left:50%;transform:translateX(-50%);z-index:10;display:none;align-items:center;justify-content:center;
+  pointer-events:auto;border:1px solid #8a7048;background:linear-gradient(#3a2a1c,#16100c);color:#e6d3b0;
+  font:700 13px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;box-shadow:0 8px 18px rgba(0,0,0,.5),inset 0 0 0 1px #3a2c1c}
+#raiseBtn{bottom:calc(var(--sb) + 186px);min-width:128px;min-height:48px}
+#actBtn{bottom:calc(var(--sb) + 242px);min-width:118px;min-height:44px;color:#d8c090}
+#raiseBtn.show,#actBtn.show{display:flex}
+
+.ov{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(16px + var(--sa)) calc(14px + var(--sr)) calc(16px + var(--sb)) calc(14px + var(--sl));
+  background:rgba(6,4,3,.86);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s,visibility .22s;touch-action:pan-y}
+.ov.show{opacity:1;visibility:visible;pointer-events:auto}
+.panel{width:min(430px,100%);padding:16px;border:1px solid #8a7048;background:
+  radial-gradient(circle at 20% 0%,rgba(90,70,40,.18),transparent 42%),
+  linear-gradient(180deg,rgba(42,32,24,.4),transparent 28%),
+  repeating-linear-gradient(90deg,rgba(255,220,160,.015) 0 1px,transparent 1px 6px),
+  linear-gradient(#1c1612,#0c0a08);
+  box-shadow:inset 0 0 0 1px #2a2018,inset 0 0 28px rgba(0,0,0,.45),0 0 0 1px #1a120c,0 18px 40px rgba(0,0,0,.55)}
+.panel h2{margin:0 0 8px;font:400 30px/1.1 var(--black);text-align:center;color:#e6d3b0;letter-spacing:.02em}
+.panel p{margin:6px 0;font:400 15px/1.45 var(--serif);color:var(--mut)}
+.btn{min-height:50px;width:100%;margin-top:10px;border:1px solid #8a7048;background:linear-gradient(#3a2c1c,#1a120c);color:#eadcc4;
+  font:700 15px/1.15 var(--display);letter-spacing:.08em;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.btn small{font:400 italic 13px/1.3 var(--serif);color:#b8a888;margin-top:2px;letter-spacing:0}
+.btn.alt{background:#14100e;border-color:#5a4630}
+.btn.warn{border-color:#8e1e1e;color:#e8c0b0}
+.btn:disabled{opacity:.4}
+.tabs{display:flex;gap:4px;width:min(430px,100%);margin:0 0 8px}
+.tabs button{flex:1;min-height:42px;border:1px solid #5a4630;background:#120e0c;color:#8d8070;font:700 11px var(--display);letter-spacing:.12em;text-transform:uppercase}
+.tabs button.on{color:#eadcc4;border-color:#b08948;background:#241c14}
+.list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.item{width:100%;text-align:left;padding:10px;border:1px solid #3a2c1c;background:#14100e;min-height:52px}
+.item b{display:block;font:700 15px var(--serif)}
+.item span{display:block;margin-top:2px;font:400 13px/1.35 var(--serif);color:var(--mut)}
+.tal{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.tal .buy{min-width:68px;min-height:42px;border:1px solid #6a5234;color:#d8c090;font:700 12px var(--display)}
+.tal .buy:disabled{opacity:.35}
+
+#charSheet{width:min(430px,100%)}
+.doll{display:grid;grid-template-columns:1fr 92px 1fr;gap:6px;margin:8px 0}
+.slot{min-height:54px;border:1px solid #5a4630;background:#100c0a;padding:6px;text-align:left;
+  box-shadow:inset 0 0 12px rgba(0,0,0,.45)}
+.slot small{display:block;font:700 9px var(--display);letter-spacing:.14em;text-transform:uppercase;color:#8d8070}
+.slot b{display:block;margin-top:3px;font:700 12px/1.2 var(--serif)}
+.portrait{border:1px solid #8a7048;background:radial-gradient(circle at 50% 28%,#2a2218,#0a0806);display:flex;align-items:center;justify-content:center;
+  min-height:128px;overflow:hidden;box-shadow:inset 0 0 18px rgba(0,0,0,.55)}
+.portrait canvas{width:84px;height:112px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:8px}
+.cell{aspect-ratio:1;border:1px solid #3a2c1c;background:radial-gradient(circle at 50% 30%,#1a1410,#0a0806);padding:3px;font:700 9px/1.15 var(--serif);overflow:hidden;text-align:left;
+  box-shadow:inset 0 0 10px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:2px}
+.cell canvas{width:28px;height:28px;image-rendering:auto}
+.cell span{display:block}
+.cell.r1{border-color:#4a5a9a;box-shadow:inset 0 0 10px rgba(80,100,180,.18)}
+.cell.r2{border-color:#8a7a30;box-shadow:inset 0 0 10px rgba(200,180,70,.16)}
+.cell.r3{border-color:#a06028;box-shadow:inset 0 0 12px rgba(200,120,40,.22)}
+.cell.r4{border-color:#2e7a3a;box-shadow:inset 0 0 12px rgba(60,160,80,.2)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-top:8px;font:600 13px var(--serif);color:#c8b89a}
+#tip{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 12px);z-index:30;display:none;padding:14px;border:1px solid #8a7048;
+  background:rgba(10,8,6,.97);box-shadow:0 12px 30px rgba(0,0,0,.6),inset 0 0 0 1px #2a2018}
+#tip.on{display:block}
+#tip h3{margin:0 0 4px;font:700 18px var(--serif)}
+#tip p{margin:2px 0;font:400 14px/1.35 var(--serif);color:#c8b89a}
+#tip .row{display:flex;gap:8px;margin-top:8px}
+#tip .row button{flex:1;min-height:44px;border:1px solid #6a5234;font:700 13px var(--display);color:#eadcc4;background:#16110e}
+
+#title{justify-content:flex-end;background:#070504}
+#title .art{position:absolute;inset:0;background:#070504 url(title.jpg) center 28%/cover no-repeat;z-index:-1}
+#title .art:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,5,4,.35) 0%,rgba(7,5,4,.08) 28%,rgba(7,5,4,.72) 62%,#070504 100%)}
+#title .logo{position:absolute;left:0;right:0;top:calc(var(--sa) + 64px);text-align:center;view-transition-name:game-gravewake-t}
+#title .logo h1{margin:0;font:400 52px/1 var(--black);letter-spacing:.04em;color:#e6d3b0;text-shadow:0 4px 18px #000,0 0 24px rgba(80,20,16,.35)}
+#title .logo small{display:block;margin-top:10px;font:700 11px var(--display);letter-spacing:.28em;text-transform:uppercase;color:#9aaa78}
+#title .panel{background:transparent;border:0;box-shadow:none;padding:0}
+#title .how{text-align:center;color:#c8b89a}
+.ver{margin-top:8px;text-align:center;font:600 12px var(--display);letter-spacing:.12em;color:rgba(216,203,184,.45);min-height:28px}
+#intro{justify-content:center;background:#070504}
+#intro .crawl{width:min(420px,100%);text-align:center}
+#intro h2{font:400 32px/1.2 var(--black);color:#e6d3b0;margin:0 0 14px}
+#intro p{font:400 italic 18px/1.55 var(--serif);color:#c8b89a;min-height:8em}
+#dlg{justify-content:flex-end;background:linear-gradient(transparent 28%,rgba(6,4,3,.94) 64%)}
+#dlg .who{font:700 12px var(--display);letter-spacing:.18em;text-transform:uppercase;color:#b08948;margin-bottom:6px}
+#dlg .txt{font:400 italic 18px/1.45 var(--serif);color:#eadcc4;min-height:4.2em}
+#dead,#win{justify-content:center}
+</style>
+</head>
+<body>
+<a class="hubLink" href="../" aria-label="Back to Lantern Hall">‹ Lantern Hall</a>
+<canvas id="c"></canvas>
+<canvas id="fx"></canvas>
+
+<div id="hud">
+  <div id="topstrip">
+    <div id="place">Vespermoor<small id="armyTxt">Legion 0/3</small></div>
+    <button id="menuBtn" aria-label="Menu">☰</button>
+  </div>
+  <div id="questLine">The Rope Broke</div>
+  <canvas id="mm" width="54" height="54"></canvas>
+  <div id="bossHud"><div><span class="nm" id="bossNm"></span><span class="ph" id="bossPh"></span></div><div class="bar"><i id="bossHp"></i></div></div>
+  <div id="toast" role="status"></div>
+  <div id="coach"></div>
+</div>
+
+<div id="stickZone"></div>
+<div id="stick"><i></i></div>
+<button id="raiseBtn">Raise</button>
+<button id="actBtn">Enter</button>
+
+<div id="dock">
+  <div id="dockRow">
+    <div class="orb" id="hpOrb"><i></i><b id="hpTxt">80</b></div>
+    <div id="skillWrap">
+      <div id="cmdRow">
+        <button class="cmd on" id="cmdFollow">Follow</button>
+        <button class="cmd" id="cmdAttack">Hunt</button>
+        <button class="cmd" id="cmdHold">Hold</button>
+      </div>
+      <div id="spells"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto">
+      <button id="invBtn">PACK</button>
+      <div class="orb" id="mpOrb"><i></i><b id="mpTxt">40</b></div>
+    </div>
+  </div>
+</div>
+
+<div id="title" class="ov show">
+  <div class="art"></div>
+  <div class="logo"><h1>Gravewake</h1><small>Rise of the Unburied</small></div>
+  <div class="panel">
+    <p class="how">Drag to walk. Cast from the skill bar. Raise the dead. Take what the fallen leave behind.</p>
+    <button class="btn" id="bCont" hidden>Continue<small id="bContS">Saved vigil</small></button>
+    <button class="btn" id="bNew">New Vigil<small>Begin the unquiet night</small></button>
+    <button class="btn alt" id="bMute">Sound: On</button>
+    <div class="ver">Lantern Hall · v5.0.0</div>
+  </div>
+</div>
+
+<div id="intro" class="ov">
+  <div class="crawl">
+    <h2 id="introH">The rope broke</h2>
+    <p id="introP"></p>
+    <button class="btn" id="introGo">Rise</button>
+  </div>
+</div>
+
+<div id="dlg" class="ov">
+  <div class="panel">
+    <div class="who" id="dlgWho"></div>
+    <div class="txt" id="dlgTxt"></div>
+    <button class="btn" id="dlgGo">Continue</button>
+  </div>
+</div>
+
+<div id="pause" class="ov">
+  <div class="tabs" id="pauseTabs">
+    <button class="on" data-tab="char">Hero</button>
+    <button data-tab="rites">Rites</button>
+    <button data-tab="oaths">Oaths</button>
+    <button data-tab="menu">Menu</button>
+  </div>
+  <div class="panel" id="pauseBody"></div>
+</div>
+
+<div id="tip">
+  <h3 id="tipName"></h3>
+  <p id="tipBody"></p>
+  <div class="row">
+    <button id="tipEq">Equip</button>
+    <button id="tipDrop">Drop</button>
+    <button id="tipClose">Close</button>
+  </div>
+</div>
+
+<div id="dead" class="ov">
+  <div class="panel">
+    <h2>The grave remembers</h2>
+    <p>Your body falls. Rise again at the last sanctuary, lighter in gold, heavier in spite.</p>
+    <button class="btn" id="bRise">Rise Again</button>
+  </div>
+</div>
+
+<div id="win" class="ov">
+  <div class="panel">
+    <h2>The Hollow Crown</h2>
+    <p>The living throne is silent. Your legion kneels in the ash. Vespermoor belongs to the unburied.</p>
+    <button class="btn" id="bWin">Keep Walking</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<script type="module" src="render3d.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
