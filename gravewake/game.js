@@ -116,6 +116,8 @@ const mm = document.getElementById('mm');
 const mmx = mm.getContext('2d');
 const lightCv = document.createElement('canvas');
 const lightCx = lightCv.getContext('2d');
+const bloomCv = document.createElement('canvas');
+const bloomCx = bloomCv.getContext('2d');
 
 let W = 390, H = 844, DPR = 1;
 let muted = false;
@@ -133,7 +135,8 @@ const S = {
   shake:0, flash:0, time:0, playT:0, saveT:0, spawnT:0, toastT:0,
   dungeon:null, floor:1, overTiles:null, overBiome:null,
   boss:null, nearCorpse:null, nearPoi:null, coach:'', introI:0, dlg:null, won:false,
-  tip:null, mist:[], blood:[], torches:[], props:[]
+  tip:null, mist:[], blood:[], torches:[], props:[], wisps:[],
+  moving:false, castT:0, quality:1, fps:60
 };
 
 function rng(seed){ let a=seed>>>0; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -155,11 +158,12 @@ function power(){ return 9+S.lv*1.7+gearStat('dmg'); }
 function minionMul(){ return 1+talent('b_hp')*0.18+gearStat('min')*0.03; }
 
 function resize(){
-  DPR=Math.min(1.5, window.devicePixelRatio||1);
+  DPR=Math.min(1.15, window.devicePixelRatio||1);
   W=window.innerWidth; H=window.innerHeight;
   canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
-  lightCv.width=Math.round(W*0.62); lightCv.height=Math.round(H*0.62);
+  lightCv.width=Math.round(W*0.55); lightCv.height=Math.round(H*0.55);
+  bloomCv.width=Math.max(2, Math.round(W*0.28)); bloomCv.height=Math.max(2, Math.round(H*0.28));
 }
 addEventListener('resize', resize);
 resize();
@@ -205,10 +209,17 @@ function sfx(k){
 }
 
 /* baked art */
-const TILES = {};
-const SPR = {};
-const PROP = {};
-const ICON = {};
+let TEX = {};
+let SPR = {};
+let PROP = {};
+let ICON = {};
+let ITEM = {};
+let WALL = { dungeon:[], town:[] };
+let GRAIN = null;
+const CHUNK = 12;
+const floorCache = new Map();
+let floorStamp = '';
+let dust = [];
 function bakeTiles(){
   const kinds = ['grass','dirt','path','water','floor','swamp','bone','ruin','cobble','ash','grave','wall'];
   for (const k of kinds){
@@ -680,6 +691,11 @@ function collectWorldBits(){
       const wallN=d.tiles[(y-1)*w+x]===T.WALL, wallW=d.tiles[y*w+x-1]===T.WALL;
       if((wallN||wallW) && hash2(x,y,d.floor+9)>0.78) S.torches.push({x:(x+0.5)*TILE, y:(y+0.35)*TILE});
       if(hash2(x,y,4)>0.93 && dist(x,y,d.start.cx,d.start.cy)>4) S.props.push({kind:'pillar', x:(x+0.5)*TILE, y:(y+0.5)*TILE});
+      if(hash2(x,y,11)>0.9) S.props.push({kind:'rubble', x:(x+0.4)*TILE, y:(y+0.55)*TILE});
+      if(hash2(x,y,15)>0.92) S.props.push({kind:'bones', x:(x+0.6)*TILE, y:(y+0.4)*TILE});
+      if((wallN||wallW) && hash2(x,y,19)>0.88) S.props.push({kind:'web', x:(x+0.5)*TILE, y:(y+0.2)*TILE});
+      if(hash2(x,y,23)>0.965) S.props.push({kind:'statue', x:(x+0.5)*TILE, y:(y+0.5)*TILE});
+      if(hash2(x,y,29)>0.955) S.props.push({kind:'grave', x:(x+0.45)*TILE, y:(y+0.5)*TILE});
     }
     S.props.push({kind:'stair', x:(d.start.cx+0.5)*TILE, y:(d.start.cy+0.5)*TILE});
     if(!d.last) S.props.push({kind:'stair', x:(d.bossR.cx+0.5)*TILE, y:(d.bossR.cy+0.5)*TILE});
@@ -691,6 +707,7 @@ function collectWorldBits(){
   S.props.push({kind:'house', x:65.8*TILE, y:117.1*TILE});
   S.props.push({kind:'well', x:62.5*TILE, y:114.4*TILE});
   S.torches.push({x:57.2*TILE,y:109.2*TILE},{x:67.2*TILE,y:109.2*TILE},{x:57.2*TILE,y:119.2*TILE},{x:67.2*TILE,y:119.2*TILE},{x:62.5*TILE,y:114.2*TILE});
+  S.props.push({kind:'rubble', x:60.2*TILE, y:116.4*TILE},{kind:'bones', x:64.6*TILE, y:112.6*TILE},{kind:'statue', x:62.5*TILE, y:110.2*TILE});
   S.torches.push({x:76.5*TILE,y:62.2*TILE},{x:74.5*TILE,y:116.2*TILE});
   for(const p of POIS){
     if(p.kind==='way') S.props.push({kind:'way', x:(p.x+0.5)*TILE, y:(p.y+0.5)*TILE});
@@ -958,7 +975,7 @@ function canCast(sp){
 function cast(id){
   const sp=SPELLS.find(s=>s.id===id);
   if(!sp||!canCast(sp)||S.scene!=='play'||S.paused) return;
-  S.mp-=sp.mp; S.cds[id]=sp.cd; sfx(id==='boom'||id==='nova'?'boom':'cast');
+  S.mp-=sp.mp; S.cds[id]=sp.cd; S.castT=0.28; sfx(id==='boom'||id==='nova'?'boom':'cast');
   if(id==='dart') spellDart();
   if(id==='drain') spellDrain();
   if(id==='spear') spellSpear();
@@ -1012,7 +1029,8 @@ function raiseOne(c){
   if(kind==='archer'&&!talent('b_arc')) kind='skeleton';
   S.minions.push(makeMinion(kind,c.x,c.y));
   const i=S.corpses.indexOf(c); if(i>=0) S.corpses.splice(i,1);
-  burst(c.x,c.y,'#6a8a58',12,50); sfx('raise'); S.souls++;
+  burst(c.x,c.y,'#6a8a58',16,50); sfx('raise'); S.souls++;
+  for(let i=0;i<7;i++) S.wisps.push({ x:c.x, y:c.y, vx:(Math.random()-0.5)*30, vy:-20-Math.random()*30, l:0.7+Math.random()*0.4 });
   if(S.quest==='q0'){ S.flags.raised=(S.flags.raised||0)+1; S.coach='Leave the barrow. Hearthfall waits west.'; }
   return true;
 }
@@ -1082,6 +1100,7 @@ function update(dt){
   const nx=S.px+wx*spd*dt, ny=S.py+wy*spd*dt;
   if(walkablePx(nx,S.py,9)) S.px=nx;
   if(walkablePx(S.px,ny,9)) S.py=ny;
+  S.moving = !!(mx||my);
   if(mx||my) S.face = (wx>=0)?1:-1;
   S.mp=Math.min(S.mmp, S.mp+(5+S.lv*0.22)*dt);
   if(talent('s_sh')&&S.shield<=0){ S._shT=(S._shT||0)+dt; if(S._shT>12){ S.shield=1; S._shT=0; } }
@@ -1120,6 +1139,7 @@ function updateMinions(dt){
       const step=cachedStep(m, m.x, m.y, tx, ty);
       if(step){ dx=step.x-m.x; dy=step.y-m.y; d=Math.hypot(dx,dy)||1; }
     }
+    m.moving = d>8;
     if(d>8){ const nx=m.x+dx/d*m.spd*dt, ny=m.y+dy/d*m.spd*dt; if(walkablePx(nx,m.y,7)) m.x=nx; if(walkablePx(m.x,ny,7)) m.y=ny; m.face=dx>=0?1:-1; }
     if(foe && dist(m.x,m.y,foe.x,foe.y)<(m.kind==='archer'||m.kind==='wraith'?110:m.r+foe.r+6) && m.atk<=0){
       m.atk=m.kind==='golem'?1.05:0.72;
@@ -1146,6 +1166,7 @@ function updateEnemies(dt){
       const step=cachedStep(e, e.x, e.y, tx, ty);
       if(step){ dx=step.x-e.x; dy=step.y-e.y; d=Math.hypot(dx,dy)||1; }
     }
+    e.moving = d>4;
     if(d>4){ const slow=e.curse>0?0.72:1; const nx=e.x+dx/d*e.spd*slow*dt, ny=e.y+dy/d*e.spd*slow*dt; if(walkablePx(nx,e.y,e.r*0.55)) e.x=nx; if(walkablePx(e.x,ny,e.r*0.55)) e.y=ny; e.face=dx>=0?1:-1; }
     if(pd<e.r+(prey.r||10)+4 && e.atk<=0 && e.fear<=0){
       e.atk=e.boss?0.95:1.08;
@@ -1178,8 +1199,11 @@ function updateShots(dt){
   S.minions=S.minions.filter(m=>m.hp>0);
 }
 function updateBits(dt){
-  for(const p of S.parts){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.l-=dt; }
+  for(const p of S.parts){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=40*dt; p.l-=dt; }
   S.parts=S.parts.filter(p=>p.l>0);
+  for(const w of S.wisps){ w.x+=w.vx*dt; w.y+=w.vy*dt; w.l-=dt; }
+  S.wisps=S.wisps.filter(w=>w.l>0);
+  S.castT=Math.max(0, S.castT-dt);
   for(const f of S.floats){ f.y-=20*dt; f.l-=dt; }
   S.floats=S.floats.filter(f=>f.l>0);
   for(const d of S.drops){
@@ -1286,9 +1310,9 @@ function draw(){
   if(S.scene==='title'||S.scene==='intro'){ drawTitle(); return; }
   const shx=S.shake?(Math.random()-0.5)*S.shake:0, shy=S.shake?(Math.random()-0.5)*S.shake:0;
   const cam=camIso();
-  const zoom=1.12;
+  const zoom=1.28;
   ctx.save();
-  ctx.translate(W/2+shx, H/2-36+shy);
+  ctx.translate(W/2+shx, H/2-28+shy);
   ctx.scale(zoom,zoom);
   ctx.translate(-cam.x, -cam.y);
   drawGround();
@@ -1296,7 +1320,10 @@ function draw(){
   ctx.restore();
   drawLighting(cam, zoom, shx, shy);
   drawMistScreen();
+  if(S.quality) drawBloom();
+  drawGrade();
   drawVignette();
+  if(S.quality) drawGrain();
   if(S.flash>0){ ctx.fillStyle='rgba(180,40,30,'+(S.flash*0.35)+')'; ctx.fillRect(0,0,W,H); }
   S._mm=(S._mm||0)+1;
   if(S._mm%8===1) drawMinimap();
@@ -1309,7 +1336,67 @@ function drawTitle(){
   }
 }
 function tileKind(t){
-  return t===T.PATH?'path':t===T.WATER?'water':t===T.FLOOR||t===T.DOOR||t===T.STAIR||t===T.CHEST?'floor':t===T.SWAMP?'swamp':t===T.BONE?'bone':t===T.RUIN?'ruin':t===T.COBBLE?'cobble':t===T.ASH?'ash':t===T.GRAVE||t===T.SHRINE?'grave':t===T.WALL||t===T.TREE?'wall':'grass';
+  return t===T.PATH?'path':t===T.WATER?'water':t===T.FLOOR||t===T.DOOR||t===T.STAIR||t===T.CHEST?'floor':t===T.SWAMP?'swamp':t===T.BONE?'bone':t===T.RUIN?'ruin':t===T.COBBLE?'cobble':t===T.ASH?'ash':t===T.GRAVE||t===T.SHRINE?'grave':t===T.WALL||t===T.TREE?(S.dungeon?'floor':'grass'):'grass';
+}
+function blitWrap(g, tex, sx, sy, w, h, dx, dy){
+  const tw=tex.width, th=tex.height;
+  const w1=Math.min(w, tw-sx), h1=Math.min(h, th-sy);
+  g.drawImage(tex, sx, sy, w1, h1, dx, dy, w1, h1);
+  if(w1<w) g.drawImage(tex, 0, sy, w-w1, h1, dx+w1, dy, w-w1, h1);
+  if(h1<h) g.drawImage(tex, sx, 0, w1, h-h1, dx, dy+h1, w1, h-h1);
+  if(w1<w && h1<h) g.drawImage(tex, 0, 0, w-w1, h-h1, dx+w1, dy+h1, w-w1, h-h1);
+}
+function paintWorldTile(g, x, y, kind){
+  const tex=TEX[kind]||TEX.grass; if(!tex) return;
+  const p=iso(x*TILE, y*TILE);
+  g.save();
+  g.translate(p.x, p.y);
+  g.transform(ISOX, ISOY, -ISOX, ISOY, 0, 0);
+  g.beginPath(); g.rect(-0.6,-0.6,TILE+1.2,TILE+1.2); g.clip();
+  const sx=((x*TILE)%tex.width+tex.width)%tex.width;
+  const sy=((y*TILE)%tex.height+tex.height)%tex.height;
+  blitWrap(g, tex, sx, sy, TILE, TILE, 0, 0);
+  g.restore();
+}
+function bakeFloorChunk(cx, cy){
+  const x0=cx*CHUNK, y0=cy*CHUNK;
+  const w=mapW(), h=mapH();
+  const corners=[iso(x0*TILE,y0*TILE), iso((x0+CHUNK)*TILE,y0*TILE), iso(x0*TILE,(y0+CHUNK)*TILE), iso((x0+CHUNK)*TILE,(y0+CHUNK)*TILE)];
+  let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+  for(const p of corners){ minX=Math.min(minX,p.x); minY=Math.min(minY,p.y); maxX=Math.max(maxX,p.x); maxY=Math.max(maxY,p.y); }
+  const pad=6;
+  const cv=document.createElement('canvas');
+  cv.width=Math.ceil(maxX-minX+pad*2); cv.height=Math.ceil(maxY-minY+pad*2);
+  const g=cv.getContext('2d');
+  g.translate(-minX+pad, -minY+pad);
+  for(let y=y0; y<y0+CHUNK; y++) for(let x=x0; x<x0+CHUNK; x++){
+    if(x<0||y<0||x>=w||y>=h) continue;
+    const t=S.tiles[y*w+x];
+    paintWorldTile(g, x, y, tileKind(t));
+    if(WALK.has(t)){
+      const wallN=tileAt(x,y-1)===T.WALL, wallW=tileAt(x-1,y)===T.WALL, wallS=tileAt(x,y+1)===T.WALL, wallE=tileAt(x+1,y)===T.WALL;
+      if(wallN||wallW||wallS||wallE){
+        const p=iso((x+0.5)*TILE,(y+0.5)*TILE);
+        const ao=g.createRadialGradient(p.x, p.y, 4, p.x, p.y, 28);
+        ao.addColorStop(0,'rgba(0,0,0,0)'); ao.addColorStop(1,'rgba(0,0,0,.38)');
+        g.fillStyle=ao; g.beginPath(); g.ellipse(p.x, p.y+2, 26, 12, 0, 0, TAU); g.fill();
+      }
+      if(hash2(x,y,41)>0.86){
+        const p=iso((x+0.35)*TILE,(y+0.55)*TILE);
+        g.fillStyle= hash2(x,y,7)>0.5 ? 'rgba(64,86,38,.22)' : 'rgba(72,14,12,.24)';
+        g.beginPath(); g.ellipse(p.x, p.y, 12, 4.5, 0.3, 0, TAU); g.fill();
+      }
+    }
+  }
+  return { cv, ox:minX-pad, oy:minY-pad };
+}
+function floorChunk(cx, cy){
+  const stamp=S.dungeon ? ('d:'+S.dungeon.id+':'+S.floor) : 'over';
+  if(stamp!==floorStamp){ floorCache.clear(); floorStamp=stamp; }
+  const key=cx+','+cy;
+  let ch=floorCache.get(key);
+  if(!ch){ ch=bakeFloorChunk(cx, cy); floorCache.set(key, ch); }
+  return ch;
 }
 function wallNearFloor(x,y){
   for(let oy=-1;oy<=1;oy++) for(let ox=-1;ox<=1;ox++){
@@ -1318,44 +1405,37 @@ function wallNearFloor(x,y){
   }
   return false;
 }
-function drawWallBlock(p, dungeon){
-  const h=dungeon?26:22;
-  ctx.fillStyle=dungeon?'#241e1a':'#221c18';
-  ctx.beginPath(); ctx.moveTo(p.x-48,p.y); ctx.lineTo(p.x,p.y+24); ctx.lineTo(p.x,p.y+24-h); ctx.lineTo(p.x-48,p.y-h); ctx.fill();
-  ctx.fillStyle=dungeon?'#322820':'#322820';
-  ctx.beginPath(); ctx.moveTo(p.x+48,p.y); ctx.lineTo(p.x,p.y+24); ctx.lineTo(p.x,p.y+24-h); ctx.lineTo(p.x+48,p.y-h); ctx.fill();
-  ctx.fillStyle=dungeon?'#3e342c':'#40362e';
-  ctx.beginPath(); ctx.moveTo(p.x,p.y-h-8); ctx.lineTo(p.x+48,p.y-h+16); ctx.lineTo(p.x,p.y-h+40); ctx.lineTo(p.x-48,p.y-h+16); ctx.fill();
-  ctx.strokeStyle='rgba(0,0,0,.35)';
-  ctx.beginPath(); ctx.moveTo(p.x-48,p.y-h+8); ctx.lineTo(p.x,p.y-h+32); ctx.lineTo(p.x+48,p.y-h+8); ctx.stroke();
-  ctx.strokeStyle='rgba(180,160,120,.06)';
-  ctx.beginPath(); ctx.moveTo(p.x-20,p.y-h+4); ctx.lineTo(p.x-8,p.y+4); ctx.stroke();
+function drawWallBlock(p, dungeon, v){
+  const img=(dungeon?WALL.dungeon:WALL.town)[v&3];
+  if(img) ctx.drawImage(img, p.x-84, p.y-86);
 }
 function drawGround(){
-  const w=mapW(), h=mapH();
   const pcx=(S.px/TILE)|0, pcy=(S.py/TILE)|0;
-  const rad=13;
-  const list=[];
-  for(let y=pcy-rad;y<=pcy+rad;y++) for(let x=pcx-rad;x<=pcx+rad;x++){
-    if(x<0||y<0||x>=w||y>=h) continue;
-    if(!S.dungeon && S.explored && !S.explored[y*MW+x] && dist(x,y,pcx,pcy)>8) continue;
-    list.push([x,y]);
+  const c0x=Math.floor((pcx-15)/CHUNK), c1x=Math.floor((pcx+15)/CHUNK);
+  const c0y=Math.floor((pcy-15)/CHUNK), c1y=Math.floor((pcy+15)/CHUNK);
+  for(let cy=c0y; cy<=c1y; cy++) for(let cx=c0x; cx<=c1x; cx++){
+    const ch=floorChunk(cx, cy);
+    ctx.drawImage(ch.cv, ch.ox, ch.oy);
   }
-  list.sort((a,b)=>(a[0]+a[1])-(b[0]+b[1]));
-  for(const [x,y] of list){
-    const t=S.tiles[y*w+x];
-    const p=iso((x+0.5)*TILE,(y+0.5)*TILE);
-    const kind=tileKind(t);
-    const img=TILES[kind][(x*3+y)%6];
-    const fog = !S.dungeon && S.explored && !S.explored[y*MW+x];
-    ctx.globalAlpha = fog?0.22:1;
-    ctx.drawImage(img, p.x-48, p.y-26);
-    ctx.globalAlpha=1;
+  if(!S.dungeon && S.explored){
+    const w=mapW(), h=mapH();
+    for(let y=pcy-12;y<=pcy+12;y++) for(let x=pcx-12;x<=pcx+12;x++){
+      if(x<0||y<0||x>=w||y>=h) continue;
+      if(S.explored[y*MW+x]) continue;
+      const p=iso(x*TILE, y*TILE);
+      ctx.fillStyle='rgba(4,3,3,.78)';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      const a=iso((x+1)*TILE, y*TILE), b=iso((x+1)*TILE, (y+1)*TILE), c=iso(x*TILE, (y+1)*TILE);
+      ctx.lineTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.lineTo(c.x,c.y); ctx.closePath(); ctx.fill();
+    }
   }
   for(const b of S.blood){
     const p=iso(b.x,b.y);
     ctx.fillStyle='rgba(70,12,12,'+b.a+')';
     ctx.beginPath(); ctx.ellipse(p.x,p.y-2,b.r,b.r*0.38,0.3,0,TAU); ctx.fill();
+    ctx.fillStyle='rgba(40,6,6,'+(b.a*0.5)+')';
+    ctx.beginPath(); ctx.ellipse(p.x+4,p.y+1,b.r*0.45,b.r*0.18,0.6,0,TAU); ctx.fill();
   }
 }
 function drawActors(){
@@ -1365,10 +1445,10 @@ function drawActors(){
   for(let y=pcy-13;y<=pcy+13;y++) for(let x=pcx-13;x<=pcx+13;x++){
     if(x<0||y<0||x>=w||y>=h) continue;
     const t=S.tiles[y*w+x];
-    if(t===T.WALL && wallNearFloor(x,y)) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>drawWallBlock(iso((x+0.5)*TILE,(y+0.5)*TILE), !!S.dungeon) });
-    if(t===T.TREE) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>{ const p=iso((x+0.5)*TILE,(y+0.5)*TILE); ctx.drawImage(PROP.tree, p.x-36, p.y-88); } });
-    if(t===T.GRAVE && hash2(x,y,2)>0.35) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>{ const p=iso((x+0.5)*TILE,(y+0.5)*TILE); ctx.drawImage(PROP.grave, p.x-18, p.y-40); } });
-    if(t===T.CHEST) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>{ const p=iso((x+0.5)*TILE,(y+0.5)*TILE); ctx.drawImage(PROP.chest, p.x-18, p.y-24); } });
+    if(t===T.WALL && wallNearFloor(x,y)) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>drawWallBlock(iso((x+0.5)*TILE,(y+0.5)*TILE), !!S.dungeon, (x+y)&3) });
+    if(t===T.TREE) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>{ const p=iso((x+0.5)*TILE,(y+0.5)*TILE); ctx.drawImage(PROP.tree, p.x-60, p.y-148); } });
+    if(t===T.GRAVE && hash2(x,y,2)>0.35) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>{ const p=iso((x+0.5)*TILE,(y+0.5)*TILE); ctx.drawImage(PROP.grave, p.x-28, p.y-66); } });
+    if(t===T.CHEST) ents.push({ y:(x+0.5)*TILE+(y+0.5)*TILE, draw:()=>{ const p=iso((x+0.5)*TILE,(y+0.5)*TILE); ctx.drawImage(PROP.chest, p.x-24, p.y-30); } });
   }
   for(const pr of S.props){
     if(dist(pr.x,pr.y,S.px,S.py)>520) continue;
@@ -1376,23 +1456,43 @@ function drawActors(){
   }
   for(const t of S.torches){
     if(dist(t.x,t.y,S.px,S.py)>480) continue;
-    ents.push({ y:t.x+t.y, draw:()=>{ const p=iso(t.x,t.y); const flick=Math.sin(S.time*9+t.x)*1.5; ctx.drawImage(PROP.torch, p.x-14, p.y-48+flick); } });
+    ents.push({ y:t.x+t.y, draw:()=>{ const p=iso(t.x,t.y); const flick=Math.sin(S.time*11+t.x)*2; ctx.drawImage(PROP.brazier||PROP.torch, p.x-24, p.y-80+flick); } });
   }
   for(const c of S.corpses) ents.push({ y:c.x+c.y, draw:()=>drawCorpse(c) });
   for(const d of S.drops) ents.push({ y:d.x+d.y, draw:()=>drawDrop(d) });
   if(!S.dungeon) for(const n of S.npcs) ents.push({ y:n.x+n.y, draw:()=>drawSpr(n.id==='marrow'?'marrow':n.id==='vendor'?'vendor':'npc', n.x, n.y, 1) });
   for(const m of S.minions) ents.push({ y:m.x+m.y, draw:()=>drawSpr(m.kind, m.x, m.y, m.face, m) });
   for(const e of S.enemies) ents.push({ y:e.x+e.y, draw:()=>drawEnemy(e) });
-  ents.push({ y:S.px+S.py, draw:()=>drawSpr('necro', S.px, S.py, S.face) });
+  ents.push({ y:S.px+S.py, draw:()=>drawSpr('necro', S.px, S.py, S.face, { moving:S.moving, atk:S.castT, cast:S.castT>0.18, flash:S.iframe>0.35?0.1:0 }) });
   ents.sort((a,b)=>a.y-b.y);
   for(const e of ents) e.draw();
   for(const s of S.shots){
     const p=iso(s.x,s.y);
-    const glow=ctx.createRadialGradient(p.x,p.y-12,1,p.x,p.y-12,s.r*3);
-    glow.addColorStop(0,s.col); glow.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(p.x,p.y-12,s.r*3,0,TAU); ctx.fill();
+    const tx=iso(s.x-s.vx*0.05, s.y-s.vy*0.05);
+    ctx.strokeStyle=s.col; ctx.globalAlpha=0.75; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(tx.x, tx.y-12); ctx.lineTo(p.x, p.y-12); ctx.stroke();
+    ctx.globalAlpha=0.35; ctx.lineWidth=7;
+    ctx.beginPath(); ctx.moveTo(tx.x, tx.y-12); ctx.lineTo(p.x, p.y-12); ctx.stroke();
+    ctx.globalAlpha=1;
+    const glow=ctx.createRadialGradient(p.x,p.y-16,1,p.x,p.y-16,Math.max(16,s.r*7));
+    glow.addColorStop(0,'#f4ecd8'); glow.addColorStop(0.28,s.col); glow.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(p.x,p.y-16,Math.max(16,s.r*7),0,TAU); ctx.fill();
+    ctx.fillStyle='rgba(230,220,190,.7)';
+    ctx.beginPath(); ctx.ellipse(tx.x, tx.y-12, 2.2, 1.2, 0.4, 0, TAU); ctx.fill();
   }
-  for(const p of S.parts){ const q=iso(p.x,p.y); ctx.globalAlpha=clamp(p.l/0.35,0,1); ctx.fillStyle=p.col; ctx.beginPath(); ctx.arc(q.x,q.y-8,p.r,0,TAU); ctx.fill(); }
+  for(const p of S.parts){
+    const q=iso(p.x,p.y);
+    ctx.globalAlpha=clamp(p.l/0.35,0,1); ctx.fillStyle=p.col;
+    ctx.beginPath(); ctx.ellipse(q.x, q.y-8, p.r*1.3, p.r*0.7, 0.4, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  for(const w of S.wisps){
+    const q=iso(w.x,w.y);
+    ctx.globalAlpha=clamp(w.l,0,1)*0.8;
+    const glow=ctx.createRadialGradient(q.x,q.y-16,1,q.x,q.y-16,10);
+    glow.addColorStop(0,'rgba(190,255,170,.9)'); glow.addColorStop(1,'rgba(40,80,30,0)');
+    ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(q.x,q.y-16,10,0,TAU); ctx.fill();
+  }
   ctx.globalAlpha=1;
   for(const f of S.floats){ const q=iso(f.x,f.y); ctx.globalAlpha=clamp(f.l/0.3,0,1); ctx.fillStyle=f.col; ctx.font='700 12px Cinzel, Palatino, Georgia, serif'; ctx.textAlign='center'; ctx.fillText(f.txt,q.x,q.y-22); }
   ctx.globalAlpha=1;
@@ -1401,39 +1501,60 @@ function drawActors(){
 function drawProp(pr){
   const p=iso(pr.x,pr.y);
   const img=PROP[pr.kind]; if(!img) return;
-  if(pr.kind==='house'||pr.kind==='chapel') ctx.drawImage(img, p.x-55, p.y-86);
-  else if(pr.kind==='well') ctx.drawImage(img, p.x-24, p.y-32);
-  else if(pr.kind==='way') ctx.drawImage(img, p.x-20, p.y-58);
-  else if(pr.kind==='door') ctx.drawImage(img, p.x-24, p.y-50);
-  else if(pr.kind==='stair') ctx.drawImage(img, p.x-24, p.y-28);
-  else if(pr.kind==='pillar') ctx.drawImage(img, p.x-14, p.y-58);
+  if(pr.kind==='house'||pr.kind==='chapel') ctx.drawImage(img, p.x-100, p.y-156);
+  else if(pr.kind==='well') ctx.drawImage(img, p.x-38, p.y-52);
+  else if(pr.kind==='way') ctx.drawImage(img, p.x-30, p.y-92);
+  else if(pr.kind==='door') ctx.drawImage(img, p.x-38, p.y-82);
+  else if(pr.kind==='stair') ctx.drawImage(img, p.x-38, p.y-44);
+  else if(pr.kind==='pillar') ctx.drawImage(img, p.x-24, p.y-106);
+  else if(pr.kind==='rubble') ctx.drawImage(img, p.x-28, p.y-22);
+  else if(pr.kind==='bones') ctx.drawImage(img, p.x-26, p.y-18);
+  else if(pr.kind==='web') ctx.drawImage(img, p.x-34, p.y-58);
+  else if(pr.kind==='statue') ctx.drawImage(img, p.x-28, p.y-90);
+  else if(pr.kind==='grave') ctx.drawImage(img, p.x-28, p.y-66);
+  else if(pr.kind==='chest') ctx.drawImage(img, p.x-28, p.y-34);
+}
+function spriteFrame(kind, face, ent){
+  const set=(SPR[kind]||SPR.skeleton)[face<0?1:0];
+  if(!set || !set.length) return null;
+  if(ent && ent.dying) return set[7]||set[0];
+  if(ent && ent.flash>0.04) return set[6]||set[0];
+  if(ent && ent.cast) return set[5]||set[4]||set[0];
+  if(ent && ent.atk>0.12) return set[4]||set[0];
+  if(ent && ent.moving) return set[1+(((S.time*8)+((ent.x||0)*0.02))|0)%3];
+  return set[0];
 }
 function drawSpr(kind,x,y,face,ent){
   const p=iso(x,y);
-  const img=(SPR[kind]||SPR.skeleton)[face<0?1:0];
-  const bob=Math.sin(S.time*6 + x*0.02)*1.2;
-  if(ent&&ent.flash) ctx.globalAlpha=0.55;
-    ctx.drawImage(img, p.x-40, p.y-100+bob, 80, 106);
-  ctx.globalAlpha=1;
-  if(ent&&ent.mhp){ ctx.fillStyle='#1a100c'; ctx.fillRect(p.x-12,p.y-78,24,3); ctx.fillStyle='#6a8a58'; ctx.fillRect(p.x-12,p.y-78,24*(ent.hp/ent.mhp),3); }
+  const img=spriteFrame(kind, face, ent);
+  if(!img) return;
+  const bob=ent&&ent.moving ? Math.sin(S.time*10)*1.8 : Math.sin(S.time*2.2)*0.7;
+  const big = kind==='golem' ? 1.22 : kind==='boss' ? 1.42 : 1;
+  const dw=128*big, dh=160*big;
+  if(ent&&ent.flash){ ctx.save(); ctx.globalAlpha=0.55; }
+  ctx.drawImage(img, p.x-dw*0.5, p.y-dh+18+bob, dw, dh);
+  if(ent&&ent.flash){
+    ctx.globalCompositeOperation='lighter';
+    ctx.globalAlpha=0.35;
+    ctx.drawImage(img, p.x-dw*0.5, p.y-dh+18+bob, dw, dh);
+    ctx.restore();
+  }
+  if(ent&&ent.mhp && !ent.boss && ent.revived!==undefined){ ctx.fillStyle='#1a100c'; ctx.fillRect(p.x-16,p.y-dh+28,32,3); ctx.fillStyle='#6a8a58'; ctx.fillRect(p.x-16,p.y-dh+28,32*(ent.hp/ent.mhp),3); }
 }
 function drawEnemy(e){
   const p=iso(e.x,e.y);
-  if(e.dying){ ctx.globalAlpha=clamp(e.dying/0.45,0,1); ctx.save(); ctx.translate(p.x,p.y); ctx.rotate((1-e.dying/0.45)*0.8); ctx.translate(-p.x,-p.y); }
+  if(e.dying){ ctx.globalAlpha=clamp(e.dying/0.45,0,1); }
   const kind=e.boss?'boss':e.kind;
-  if(e.boss){
-    const img=(SPR.boss)[e.face<0?1:0];
-    ctx.drawImage(img, p.x-58, p.y-142, 116, 154);
-  } else drawSpr(kind, e.x, e.y, e.face, e);
-  if(e.dying) ctx.restore();
-  if(e.champ||e.elite){ ctx.strokeStyle=e.champ?'#c8a860':'#8a7048'; ctx.beginPath(); ctx.ellipse(p.x,p.y-6,18,8,0,0,TAU); ctx.stroke(); }
-  if(e.boss||e.champ){ ctx.fillStyle=e.champ?'#c8a860':'#c45a4a'; ctx.font='700 11px Cinzel, Palatino, Georgia, serif'; ctx.textAlign='center'; ctx.fillText(e.name||'Elite', p.x, p.y-(e.boss?118:78)); }
-  ctx.fillStyle='#1a100c'; ctx.fillRect(p.x-14,p.y-(e.boss?108:78),28,3); ctx.fillStyle='#8a2820'; ctx.fillRect(p.x-14,p.y-(e.boss?108:78),28*Math.max(0,e.hp/e.mhp),3);
+  drawSpr(kind, e.x, e.y, e.face, e);
+  if(e.champ||e.elite){ ctx.strokeStyle=e.champ?'#c8a860':'#8a7048'; ctx.beginPath(); ctx.ellipse(p.x,p.y-6,22,9,0,0,TAU); ctx.stroke(); }
+  if(e.boss||e.champ){ ctx.fillStyle=e.champ?'#c8a860':'#c45a4a'; ctx.font='700 11px Cinzel, Palatino, Georgia, serif'; ctx.textAlign='center'; ctx.fillText(e.name||'Elite', p.x, p.y-(e.boss?196:128)); }
+  const barY=p.y-(e.boss?184:128);
+  ctx.fillStyle='#1a100c'; ctx.fillRect(p.x-18, barY, 36, 3); ctx.fillStyle='#8a2820'; ctx.fillRect(p.x-18, barY, 36*Math.max(0,e.hp/e.mhp), 3);
   ctx.globalAlpha=1;
 }
 function drawCorpse(c){
   const p=iso(c.x,c.y);
-  ctx.drawImage(PROP.corpse, p.x-24, p.y-18);
+  ctx.drawImage(PROP.corpse, p.x-32, p.y-24);
 }
 function drawDrop(d){
   const p=iso(d.x,d.y);
@@ -1456,37 +1577,82 @@ function drawLighting(cam, zoom, shx, shy){
   const lw=lightCv.width, lh=lightCv.height;
   lightCx.setTransform(1,0,0,1,0,0);
   lightCx.globalCompositeOperation='source-over';
-  lightCx.fillStyle= S.dungeon ? 'rgba(6,4,4,.50)' : 'rgba(6,5,4,.46)';
+  lightCx.fillStyle= S.dungeon ? 'rgba(6,4,3,.34)' : 'rgba(6,5,4,.30)';
   lightCx.fillRect(0,0,lw,lh);
   lightCx.globalCompositeOperation='destination-out';
   const punch=(x,y,r,a)=>{
     const p=iso(x,y);
     const sx=((p.x-cam.x)*zoom + W/2 + shx) * (lw/W);
-    const sy=((p.y-cam.y)*zoom + H/2 - 36 + shy) * (lh/H);
+    const sy=((p.y-cam.y)*zoom + H/2 - 28 + shy) * (lh/H);
     const g=lightCx.createRadialGradient(sx,sy,4,sx,sy,r*(lw/W));
-    g.addColorStop(0,'rgba(0,0,0,'+a+')'); g.addColorStop(0.55,'rgba(0,0,0,'+(a*0.45)+')'); g.addColorStop(1,'rgba(0,0,0,0)');
+    g.addColorStop(0,'rgba(0,0,0,'+a+')'); g.addColorStop(0.5,'rgba(0,0,0,'+(a*0.42)+')'); g.addColorStop(1,'rgba(0,0,0,0)');
     lightCx.fillStyle=g; lightCx.beginPath(); lightCx.arc(sx,sy,r*(lw/W),0,TAU); lightCx.fill();
   };
-  punch(S.px,S.py, S.dungeon?250:280, 0.92);
-  for(const m of S.minions) punch(m.x,m.y, 52, 0.28);
-  if(S.boss) punch(S.boss.x,S.boss.y, 140, 0.72);
-  for(const t of S.torches) if(dist(t.x,t.y,S.px,S.py)<420) punch(t.x,t.y, 78, 0.55);
+  punch(S.px,S.py, S.dungeon?280:300, 0.96);
+  for(const m of S.minions) punch(m.x,m.y, 46, 0.22);
+  if(S.boss) punch(S.boss.x,S.boss.y, 150, 0.7);
+  for(const t of S.torches) if(dist(t.x,t.y,S.px,S.py)<420){
+    const flick=0.78+Math.sin(S.time*13+t.x)*0.14+Math.sin(S.time*7.3+t.y)*0.08;
+    punch(t.x,t.y, 96*flick, 0.7);
+  }
+  for(const s of S.shots) punch(s.x,s.y, 42, 0.45);
   if(!S.dungeon){
-    for(const p of POIS) if(p.kind==='way'||p.kind==='town') punch((p.x+0.5)*TILE,(p.y+0.5)*TILE, 80, 0.35);
+    for(const p of POIS) if(p.kind==='way'||p.kind==='town') punch((p.x+0.5)*TILE,(p.y+0.5)*TILE, 90, 0.38);
   }
   ctx.drawImage(lightCv, 0, 0, W, H);
   const addGlow=(x,y,r,col)=>{
     const p=iso(x,y);
-    const sx=(p.x-cam.x)*zoom+W/2+shx, sy=(p.y-cam.y)*zoom+H/2-36+shy;
+    const sx=(p.x-cam.x)*zoom+W/2+shx, sy=(p.y-cam.y)*zoom+H/2-28+shy;
     const glow=ctx.createRadialGradient(sx,sy,6,sx,sy,r);
     glow.addColorStop(0,col); glow.addColorStop(1,'rgba(0,0,0,0)');
     ctx.fillStyle=glow; ctx.fillRect(sx-r,sy-r,r*2,r*2);
   };
   ctx.globalCompositeOperation='lighter';
-  addGlow(S.px,S.py, 150, 'rgba(120,70,30,.12)');
-  for(const t of S.torches) if(dist(t.x,t.y,S.px,S.py)<420) addGlow(t.x,t.y, 70, 'rgba(180,90,30,.16)');
-  for(const s of S.shots) addGlow(s.x,s.y, 28, 'rgba(160,180,120,.12)');
+  addGlow(S.px,S.py, 130, 'rgba(140,78,32,.14)');
+  for(const t of S.torches) if(dist(t.x,t.y,S.px,S.py)<420){
+    const flick=0.85+Math.sin(S.time*15+t.x)*0.15;
+    addGlow(t.x,t.y, 86*flick, 'rgba(220,110,36,.26)');
+  }
+  for(const s of S.shots) addGlow(s.x,s.y, 40, 'rgba(170,220,130,.22)');
+  addGlow(S.px, S.py, 36, 'rgba(90,170,80,.1)');
+  if(S.boss) addGlow(S.boss.x, S.boss.y, 70, 'rgba(160,30,22,.16)');
   ctx.globalCompositeOperation='source-over';
+  if(S.quality){
+    if(!dust.length) for(let i=0;i<28;i++) dust.push({ x:Math.random()*W, y:Math.random()*H, s:0.4+Math.random()*1.2, p:Math.random()*TAU });
+    ctx.fillStyle='rgba(220,200,160,.18)';
+    for(const d of dust){
+      d.y -= d.s*0.35; d.x += Math.sin(S.time*0.7+d.p)*0.25;
+      if(d.y<0){ d.y=H; d.x=Math.random()*W; }
+      ctx.fillRect(d.x, d.y, 1.4, 1.4);
+    }
+  }
+}
+function drawBloom(){
+  const bw=bloomCv.width, bh=bloomCv.height;
+  bloomCx.setTransform(1,0,0,1,0,0);
+  bloomCx.clearRect(0,0,bw,bh);
+  bloomCx.drawImage(canvas, 0, 0, bw, bh);
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=0.16;
+  ctx.drawImage(bloomCv, 0, 0, W, H);
+  ctx.restore();
+}
+function drawGrade(){
+  ctx.fillStyle='rgba(28,16,10,.05)';
+  ctx.fillRect(0,0,W,H);
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'rgba(20,28,24,.08)');
+  g.addColorStop(1,'rgba(18,8,6,.12)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function drawGrain(){
+  if(!GRAIN) return;
+  ctx.save();
+  ctx.globalAlpha=0.07;
+  const ox=(S.time*40)%128, oy=(S.time*27)%128;
+  for(let y=-128; y<H; y+=128) for(let x=-128; x<W; x+=128) ctx.drawImage(GRAIN, x+ox, y+oy);
+  ctx.restore();
 }
 function drawMistScreen(){
   ctx.fillStyle='rgba(18,16,14,.08)';
@@ -1498,7 +1664,7 @@ function drawMistScreen(){
 }
 function drawVignette(){
   const g=ctx.createRadialGradient(W/2,H*0.42, H*0.16, W/2,H*0.48, H*0.74);
-  g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.72,'rgba(0,0,0,.22)'); g.addColorStop(1,'rgba(0,0,0,.62)');
+  g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.78,'rgba(0,0,0,.12)'); g.addColorStop(1,'rgba(0,0,0,.42)');
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
 }
 function drawMinimap(){
@@ -1567,7 +1733,7 @@ function buildSpells(){
   for(const sp of SPELLS){
     const b=document.createElement('button'); b.className='spl'; b.id='sp_'+sp.id;
     b.innerHTML='<canvas width="32" height="32"></canvas><b>'+sp.name+'</b><i class="cd"></i>';
-    const ic=b.querySelector('canvas'); if(ICON[sp.id]) ic.getContext('2d').drawImage(ICON[sp.id],0,0);
+    const ic=b.querySelector('canvas'); ic.width=48; ic.height=48; if(ICON[sp.id]) ic.getContext('2d').drawImage(ICON[sp.id],0,0);
     b.addEventListener('pointerdown', e=>{ e.preventDefault(); e.stopPropagation(); audio(); cast(sp.id); });
     box.appendChild(b);
   }
@@ -1618,7 +1784,7 @@ function renderPause(tab){
     html+='<div class="grid">';
     for(let i=0;i<20;i++){
       const g=S.bag[i];
-      html+='<button class="cell'+(g?' r'+g.rar:'')+'" data-bag="'+i+'" style="color:'+(g?RARITY[g.rar].col:'#3a3028')+'">'+(g?g.name:'')+'</button>';
+      html+='<button class="cell'+(g?' r'+g.rar:'')+'" data-bag="'+i+'" style="color:'+(g?RARITY[g.rar].col:'#3a3028')+'">'+(g?'<span>'+g.name+'</span>':'')+'</button>';
     }
     html+='</div><p>Stash</p><div class="grid">';
     for(let i=0;i<10;i++){
@@ -1628,7 +1794,11 @@ function renderPause(tab){
     html+='</div>';
     body.innerHTML=html;
     const port=body.querySelector('#heroPort');
-    if(port && SPR.necro){ const pg=port.getContext('2d'); pg.clearRect(0,0,84,112); pg.drawImage(SPR.necro[0], 0, 8, 84, 112); }
+    if(port && SPR.necro){ const pg=port.getContext('2d'); pg.clearRect(0,0,84,112); pg.drawImage(SPR.necro[0][0], 0, 2, 84, 108); }
+    body.querySelectorAll('[data-bag]').forEach(btn=>{
+      const g=S.bag[+btn.dataset.bag];
+      if(g && ITEM[g.slot]){ const ic=document.createElement('canvas'); ic.width=28; ic.height=28; ic.getContext('2d').drawImage(ITEM[g.slot],0,0,28,28); btn.prepend(ic); }
+    });
     body.querySelectorAll('[data-bag]').forEach(btn=>btn.onclick=()=>{ const g=S.bag[+btn.dataset.bag]; if(g) showTip(g, 'bag', +btn.dataset.bag); });
     body.querySelectorAll('[data-slot]').forEach(btn=>btn.onclick=()=>{ const g=S.gear[btn.dataset.slot]; if(g) showTip(g, 'slot', btn.dataset.slot); });
     body.querySelectorAll('[data-stash]').forEach(btn=>btn.onclick=()=>{
@@ -1822,7 +1992,9 @@ function setCmd(c){
 }
 
 function boot(){
-  bakeTiles(); bakeProps(); bakeSprites(); buildSpells(); bind();
+  const baked=GraveArt.bake(hash2);
+  TEX=baked.TEX; SPR=baked.SPR; PROP=baked.PROP; ICON=baked.ICON; ITEM=baked.ITEM; WALL=baked.WALL; GRAIN=baked.GRAIN;
+  buildSpells(); bind();
   document.getElementById('bMute').textContent='Sound: '+(muted?'Off':'On');
   const sav=loadSave();
   if(sav){ document.getElementById('bCont').hidden=false; document.getElementById('bContS').textContent='Level '+(sav.lv||1); }
@@ -1830,6 +2002,8 @@ function boot(){
   let last=performance.now();
   function frame(t){
     const dt=Math.min(0.05,(t-last)/1000); last=t;
+    S.fps = S.fps*0.9 + (1/Math.max(dt,0.001))*0.1;
+    if(S.fps<46) S.quality=0; else if(S.fps>56) S.quality=1;
     if(S.scene!=='play') S.time+=dt;
     update(dt); draw(); requestAnimationFrame(frame);
   }
