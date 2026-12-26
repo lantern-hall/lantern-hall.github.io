@@ -1,4 +1,4 @@
-/* GRAVEWAKE · Rise of the Unburied · Lantern Hall · v3 */
+/* GRAVEWAKE · Rise of the Unburied · Lantern Hall · v5 */
 (() => {
 'use strict';
 
@@ -111,7 +111,8 @@ const MOB = {
 };
 
 const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d', { alpha:false });
+const overlay = document.getElementById('fx');
+const ctx = overlay.getContext('2d');
 const mm = document.getElementById('mm');
 const mmx = mm.getContext('2d');
 const lightCv = document.createElement('canvas');
@@ -160,8 +161,9 @@ function minionMul(){ return 1+talent('b_hp')*0.18+gearStat('min')*0.03; }
 function resize(){
   DPR=Math.min(1.15, window.devicePixelRatio||1);
   W=window.innerWidth; H=window.innerHeight;
-  canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
+  overlay.width=Math.round(W*DPR); overlay.height=Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
+  if(window.Grave3D) window.Grave3D.resize();
   lightCv.width=Math.round(W*0.55); lightCv.height=Math.round(H*0.55);
   bloomCv.width=Math.max(2, Math.round(W*0.28)); bloomCv.height=Math.max(2, Math.round(H*0.28));
 }
@@ -1094,8 +1096,14 @@ function update(dt){
   if(keys.w||keys.ArrowUp) my-=1; if(keys.s||keys.ArrowDown) my+=1;
   const mag=Math.hypot(mx,my); if(mag>1){ mx/=mag; my/=mag; }
   // iso stick: screen up should walk north-ish in world. Keep cartesian for simplicity, rotate input.
-  const wx = 0.5 * (mx / ISOX + my / ISOY);
-  const wy = 0.5 * (my / ISOY - mx / ISOX);
+  let wx, wy;
+  if(window.Grave3D && window.Grave3D.moveAxes){
+    const ax = window.Grave3D.moveAxes(mx, my);
+    wx = ax.x; wy = ax.y;
+  } else {
+    wx = 0.5 * (mx / ISOX + my / ISOY);
+    wy = 0.5 * (my / ISOY - mx / ISOX);
+  }
   const spd=96+gearStat('dmg')*0.3;
   const nx=S.px+wx*spd*dt, ny=S.py+wy*spd*dt;
   if(walkablePx(nx,S.py,9)) S.px=nx;
@@ -1305,6 +1313,16 @@ function camIso(){
   return p;
 }
 function draw(){
+  if(window.Grave3D){
+    window.Grave3D.frame({ S, TILE, T, WALK, mapW: mapW(), mapH: mapH(), tileAt, hash2 });
+  }
+  if(S.scene==='title'||S.scene==='intro') return;
+  if(S.scene!=='play' && S.scene!=='pause' && S.scene!=='dlg') return;
+  S._mm=(S._mm||0)+1;
+  if(S._mm%8===1) drawMinimap();
+  syncHud();
+}
+function drawLegacy(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle='#070504'; ctx.fillRect(0,0,W,H);
   if(S.scene==='title'||S.scene==='intro'){ drawTitle(); return; }
@@ -2003,11 +2021,13 @@ function boot(){
   function frame(t){
     const dt=Math.min(0.05,(t-last)/1000); last=t;
     S.fps = S.fps*0.9 + (1/Math.max(dt,0.001))*0.1;
-    if(S.fps<46) S.quality=0; else if(S.fps>56) S.quality=1;
+    if(S.fps<42) S.quality=0; else if(S.fps>52) S.quality=1;
     if(S.scene!=='play') S.time+=dt;
     update(dt); draw(); requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  const start=()=>requestAnimationFrame(frame);
+  if(window.Grave3D) start();
+  else window.addEventListener('grave3d-ready', start, { once:true });
 }
 boot();
 })();
